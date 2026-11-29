@@ -103,7 +103,7 @@ jobs:
       # Mantén el repo PRIVADO (ver README) y no alargues este plazo sin necesidad.
       - uses: actions/upload-artifact@v4
         with:
-          name: checkmyknowledge-apk
+          name: FullStatus-Student-apk
           path: build/outputs/apk/debug/*.apk
           retention-days: 7
 

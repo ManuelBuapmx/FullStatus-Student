@@ -151,11 +151,16 @@ El panel cuenta las filas afectadas por cada operación; si la base no deja modi
 
 ## Compilar
 
-Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artifact `checkmyknowledge-apk`. `admin.html` no se compila: se sube/abre aparte.
+Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artifact `FullStatus-Student-apk`. `admin.html` no se compila: se sube/abre aparte.
 
 **Secreto requerido:** el workflow exige el secreto de GitHub `CMK_FIRMA_SECRETO` (Settings → Secrets and variables → Actions → New repository secret). Los secretos son **por repositorio**: no viajan al copiar o clonar el código. Es un valor propio (por ejemplo 64 caracteres aleatorios, en una sola línea) con el que se prepara la llave de firma estable del APK. **Guárdalo en un lugar seguro**: GitHub no lo vuelve a mostrar, y si cambia, el APK sale con otra firma y Android pide desinstalar la versión anterior antes de instalarlo. Sin este secreto el paso "Verificar secreto de firma" detiene el build.
 
 ## Historial de cambios
+
+### 2026-11-28 (2) — El artifact del APK ahora se llama `FullStatus-Student-apk`
+
+- **`.github/workflows/build.yml`:** el artifact se llamaba `checkmyknowledge-apk`, nombre de la versión 1.0. Solo cambia el nombre con que se descarga el APK desde la pestaña Actions; no afecta a la app instalada ni a las actualizaciones.
+- **Sigue igual a propósito:** `applicationId` / `namespace` (`com.prismalmesh.checkmyknowledge`) y la carpeta del package. Cambiarlos haría que Android trate la app como otra distinta y los alumnos no podrían actualizar encima de la que ya tienen (ver «Nombres que NO cambiaron»).
 
 ### 2026-11-28 — Sesión del alumno: las lecturas mandan el token de `validar_acceso`
 
