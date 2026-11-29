@@ -1091,7 +1091,12 @@ function textoEstadoExamen(ex) {
     return abre ? "Abre el " + abre + "." : "Aún no abre.";
   }
   if (ex.estado === "cerrado") return "Este examen ya cerró.";
-  if (ex.estado === "sin_examen") return "Aún no hay examen para esta unidad.";
+  if (ex.estado === "sin_examen") {
+    // PRISMAL MESH (28/nov/2026): el servidor agrega un Remedial (tipo 2, sin id) a cada unidad reprobada aunque
+    // el profesor todavía no lo haya cargado. Se explica en vez del aviso genérico de "sin examen".
+    if (ex.tipo === 2) return "Reprobaste esta unidad: te toca el remedial. Aún no está cargado; se habilitará en cuanto tu profesor lo publique.";
+    return "Aún no hay examen para esta unidad.";
+  }
   if (ex.estado === "no_asignado") return "Tu profesor aún no te lo ha asignado.";
   return "No disponible por ahora.";
 }

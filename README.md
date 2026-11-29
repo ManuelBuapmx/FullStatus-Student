@@ -157,6 +157,14 @@ Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artif
 
 ## Historial de cambios
 
+### 2026-11-28 (3) — Remedial automático por unidad reprobada, esté o no cargado el examen
+
+- **Problema:** un alumno con las 3 unidades reprobadas (INGLÉS VI) no veía ningún botón de remedial, porque `mis_examenes` solo listaba exámenes que ya existían en la tabla `materias` y no había filas de remedial de INGLÉS VI.
+- **Servidor (migración `mis_examenes_remediales_pendientes`):** `mis_examenes` ahora agrega, por cada unidad reprobada (calificación publicada con examen capturado y menor al mínimo) que no tenga fila de Remedial, una entrada «Remedial» con `estado = 'sin_examen'` y `id = null`. No se ofrece si ya aprobó en alguna etapa o ya tiene capturada la calificación del remedial (papel). Si el examen ya está cargado, sale el real, con su elegibilidad de siempre y sin duplicarse. Si el cálculo fallara, se devuelve la lista anterior.
+- **`index.html` (`textoEstadoExamen`):** el remedial pendiente (`tipo === 2`, `sin_examen`) dice «Reprobaste esta unidad: te toca el remedial. Aún no está cargado; se habilitará en cuanto tu profesor lo publique.» Con una versión anterior de la app la entrada también aparece, con el aviso genérico.
+- **Límite:** un examen que no existe no se puede iniciar, así que ese botón sigue desactivado hasta que el profesor cargue el remedial («Materia · Unidad N · Remedial» en `materias`, con preguntas activas). Cuando lo cargue, el botón se activa solo para los alumnos que reprobaron esa unidad, sin asignarlo uno por uno.
+- **Probado** contra la base real con las matrículas 12345 (INGLÉS VI, 3 unidades reprobadas: aparecen los 3 remediales), 123457 (Pedagogía: el remedial cargado sale una sola vez, sin duplicado) y 24324002; no en un celular.
+
 ### 2026-11-28 (2) — El artifact del APK ahora se llama `FullStatus-Student-apk`
 
 - **`.github/workflows/build.yml`:** el artifact se llamaba `checkmyknowledge-apk`, nombre de la versión 1.0. Solo cambia el nombre con que se descarga el APK desde la pestaña Actions; no afecta a la app instalada ni a las actualizaciones.
