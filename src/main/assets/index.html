@@ -244,7 +244,7 @@ function rpc(nombre, cuerpo) {
 // rol anon NO puede leerla. Solo puede llamar a estas funciones, que regresan siempre
 // un objeto { ok: true|false, ... } (no lanzan error para que el servidor pueda contar
 // los intentos fallidos):
-//   validar_acceso(p_matricula, p_contrasena)  -> { ok, matricula, nombre, grupo }
+//   validar_acceso(p_matricula, p_contrasena)  -> { ok, matricula, nombre, grupo, token }
 //                                                 o { ok:false, motivo, minutos? }
 //   crear_contrasena(p_matricula, p_contrasena) -> igual; solo funciona si aún no tiene.
 // motivo: no_registrada | sin_contrasena | incorrecta | bloqueado | ya_tiene | invalida | no_habilitada
@@ -275,16 +275,32 @@ function mensajeAcceso(r) {
 // mis_examenes(p_matricula, p_materia) -> [{ id, nombre, estado, correctas, total, reanudaciones,
 //                                            max_reanudaciones, abre_en, cierra_en }]
 //   estado: disponible | en_curso | presentado | no_asignado | aun_no_abre | cerrado
-function misMaterias(matricula) { return rpc("mis_materias", { p_matricula: String(matricula || "") }); }
-function consultarAsistencias(matricula) { return rpc("consultar_asistencias", { p_matricula: String(matricula || "") }); }
+// PRISMAL MESH (28/nov/2026): SESIÓN DEL ALUMNO. validar_acceso entrega un "token" (vale 12 h) y estas
+// lecturas lo mandan como p_token. Cuando el servidor tenga encendido config.exigir_sesion, una
+// matrícula sola ya no basta para ver calificaciones, asistencias ni exámenes de nadie. El token vive
+// solo en la variable "alumno" (memoria): no se guarda en disco ni en localStorage.
+// Si el servidor responde "Sesión no válida" (token vencido), se regresa al acceso con un aviso.
+function rpcAlumno(nombre, cuerpo) {
+  var c = cuerpo || {};
+  if (alumno && alumno.token) c.p_token = alumno.token; // sin token (servidor viejo) la llamada sigue igual que antes
+  return rpc(nombre, c).catch(function (e) {
+    // "alumno" solo es null si ya se regresó al acceso: así varias llamadas que fallan a la vez no repiten la pantalla.
+    if (alumno && e && /Sesi[oó]n no v[aá]lida/i.test(e.message || "")) {
+      pantallaLogin("Tu sesión venció. Entra de nuevo con tu matrícula y contraseña.");
+    }
+    throw e;
+  });
+}
+function misMaterias(matricula) { return rpcAlumno("mis_materias", { p_matricula: String(matricula || "") }); }
+function consultarAsistencias(matricula) { return rpcAlumno("consultar_asistencias", { p_matricula: String(matricula || "") }); }
 // mis_calificaciones(p_matricula, p_materia) -> [{ unidad, orden, asistencias, actividades,
 //   participaciones, examen, calificacion, completa, en_remedial, minimo, n_actividades,
 //   total_actividades, n_participaciones }]
 // Los puntos de cada parte y su ponderación los controla el profesor en FullStatus; aquí solo se
 // muestran. calificacion = suma de las 4 partes (sobre 10). Si el examen ya tiene puntos y la suma
 // es menor al mínimo (7), en_remedial = true.
-function misCalificaciones(materia) { return rpc("mis_calificaciones", { p_matricula: alumno.matricula, p_materia: String(materia || "") }); }
-function misExamenes(matricula, materia) { return rpc("mis_examenes", { p_matricula: String(matricula || ""), p_materia: String(materia || "") }); }
+function misCalificaciones(materia) { return rpcAlumno("mis_calificaciones", { p_matricula: alumno.matricula, p_materia: String(materia || "") }); }
+function misExamenes(matricula, materia) { return rpcAlumno("mis_examenes", { p_matricula: String(matricula || ""), p_materia: String(materia || "") }); }
 
 // ---- Examen: llamadas FIRMADAS al servidor ----
 // iniciar_intento, obtener_preguntas, guardar_progreso y calificar_examen exigen una firma
@@ -425,7 +441,7 @@ var PREGUNTAS = [];      // preguntas del examen, en el orden que las califica e
 var SECCIONES = [];      // grupos de preguntas consecutivas con la misma sección (ver agruparSecciones)
 var secIdx = 0;          // sección que se está mostrando
 var app = document.getElementById("app");
-var alumno = null;       // { matricula, nombre, grupo } del alumno que accedió
+var alumno = null;       // { matricula, nombre, grupo, token } del alumno que accedió (token: sesión de 12 h, solo en memoria)
 var matriculaEscrita = ""; // lo último que escribió en el campo (por si vuelve atrás). La contraseña NO se guarda aquí.
 var resp = [];           // una respuesta por pregunta (-1 = sin responder)
 var avisoFaltantes = false; // true tras avisar de preguntas sin responder (el 2.º toque ya termina)
@@ -636,7 +652,8 @@ function pantallaLogin(mensajeOk) {
         b.textContent = "Entrar";
         return;
       }
-      alumno = { matricula: r.matricula, nombre: r.nombre, grupo: r.grupo };
+      // "token": sesión de 12 h para las lecturas (ver rpcAlumno). Puede venir null si el servidor no pudo crearla.
+      alumno = { matricula: r.matricula, nombre: r.nombre, grupo: r.grupo, token: r.token || null };
       pantallaInicio();
     }).catch(function () {
       msg.textContent = "No se pudo continuar. Revisa tu conexión e inténtalo de nuevo.";

@@ -33,6 +33,8 @@ Backend: Supabase (tablas `materias`, `preguntas`, `resultados`, `alumnos`, `asi
 - **Alumnos:** por ahora se administran desde el Table Editor de Supabase (se puede importar un CSV con columnas `matricula,nombre,grupo`). `activo = false` impide entrar sin borrar historial.
 - **Límite conocido:** al ser acceso solo por matrícula, quien conozca la matrícula de un compañero puede entrar como él (y ver sus asistencias), y puede probar matrículas (suelen ser predecibles). No hay otro factor. Si hace falta, añadir un solo intento por matrícula/materia o un PIN por alumno.
 
+- **Sesión del alumno (token):** `validar_acceso` devuelve además un `token` (vale 12 h; en el servidor solo se guarda su hash en `sesiones_alumno`). `index.html` lo guarda **solo en memoria** (`alumno.token`) y lo manda como `p_token` en `mis_materias`, `consultar_asistencias`, `mis_calificaciones` y `mis_examenes` (función `rpcAlumno`). Con `config.exigir_sesion = 'true'` en Supabase, una matrícula sola ya no devuelve datos; con `'false'` (valor inicial) el token se manda pero no se exige. Si el servidor responde «Sesión no válida», la app regresa al acceso con el aviso «Tu sesión venció».
+
 ## Asistencias del alumno
 
 Las asistencias se **capturan en FullStatus de escritorio** (repo `FullStatus`) y la app Student solo las **consulta**.
@@ -154,6 +156,15 @@ Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artif
 **Secreto requerido:** el workflow exige el secreto de GitHub `CMK_FIRMA_SECRETO` (Settings → Secrets and variables → Actions → New repository secret). Los secretos son **por repositorio**: no viajan al copiar o clonar el código. Es un valor propio (por ejemplo 64 caracteres aleatorios, en una sola línea) con el que se prepara la llave de firma estable del APK. **Guárdalo en un lugar seguro**: GitHub no lo vuelve a mostrar, y si cambia, el APK sale con otra firma y Android pide desinstalar la versión anterior antes de instalarlo. Sin este secreto el paso "Verificar secreto de firma" detiene el build.
 
 ## Historial de cambios
+
+### 2026-11-28 — Sesión del alumno: las lecturas mandan el token de `validar_acceso`
+
+- **Por qué:** `mis_materias`, `consultar_asistencias`, `mis_calificaciones` y `mis_examenes` solo validaban que la matrícula existiera; cualquiera con la clave pública y una matrícula ajena podía leer sus calificaciones y asistencias.
+- **`index.html`:** nueva `rpcAlumno()` (agrega `p_token` y, si el servidor responde «Sesión no válida», regresa al acceso una sola vez aunque fallen varias llamadas a la vez). `iniciarSesion` guarda `r.token` en `alumno.token`. Las cuatro lecturas usan `rpcAlumno`. El token no se guarda en disco.
+- **Servidor (ya aplicado, migración `sesion_alumno_paso1_compatible`):** tabla `sesiones_alumno`, función interna `_exigir_sesion`, `p_token` opcional en las lecturas y `token` en la respuesta de `validar_acceso`. El interruptor `exigir_sesion` está **apagado**.
+- **Para cerrar el hueco:** publicar esta versión, esperar a que los alumnos actualicen (o publicar con `[exigir]` para obligar la actualización) y entonces encender el interruptor: `update public.config set valor = 'true' where clave = 'exigir_sesion';`. Para revertir, `'false'`. **Este commit no lleva `[exigir]`.**
+- **Pendiente:** `consultar_resultados` y `asistencias_alumno` también reciben `p_token`, pero esta app no las llama.
+- **Probado** con `node` (sintaxis del script embebido y `rpcAlumno` con un `fetch` simulado: con token, sin token y token vencido); no en un celular.
 
 ### 2026-11-26 — Remedial y extraordinarios: estado «Aprobada en …», historial y tope de 8
 
