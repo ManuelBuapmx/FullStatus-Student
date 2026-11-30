@@ -1034,19 +1034,10 @@ function tarjetaCalificacion(c) {
   var et = estadoDeUnidad(c);
   cab.appendChild(el("span", et.t, "badge " + et.c));
   caja.appendChild(cab);
-  function fila2(etiqueta, valor) {
-    var f = el("div", "", "cal-fila");
-    f.appendChild(el("span", etiqueta));
-    f.appendChild(el("b", valor));
-    return f;
-  }
-  var hayAct = c.n_actividades !== null && c.n_actividades !== undefined;
-  var hayTot = c.total_actividades !== null && c.total_actividades !== undefined;
-  caja.appendChild(fila2("Asistencias", pts(c.asistencias)));
-  caja.appendChild(fila2("Actividades" + (hayAct ? " (" + c.n_actividades + (hayTot ? " de " + c.total_actividades : "") + ")" : ""), pts(c.actividades)));
-  caja.appendChild(fila2("Participaciones" + (c.n_participaciones !== null && c.n_participaciones !== undefined ? " (" + c.n_participaciones + ")" : ""), pts(c.participaciones)));
-  caja.appendChild(fila2("Examen", c.examen === null || c.examen === undefined ? "Pendiente" : pts(c.examen)));
-  // Historial de regularización: se queda visible aunque ya haya aprobado en una etapa.
+  // PRISMAL MESH (29/nov/2026): el historial de Ordinario/Remedial/Extraordinarios se ve HASTA ARRIBA
+  // de la tarjeta, justo debajo del encabezado — antes quedaba al final, después del desglose de
+  // puntos, y había que bajar para verlo. Las calificaciones de cada etapa no cambian: sigue siendo
+  // la calificación de la unidad (c.calificacion) la que nunca se sustituye por la de una etapa.
   var etapas = Array.isArray(c.etapas) ? c.etapas : [];
   if (etapas.length) {
     var hist = el("div", "", "cal-hist");
@@ -1064,6 +1055,18 @@ function tarjetaCalificacion(c) {
     caja.appendChild(hist);
   }
   if (et.aviso) caja.appendChild(el("p", et.aviso, "aviso"));
+  function fila2(etiqueta, valor) {
+    var f = el("div", "", "cal-fila");
+    f.appendChild(el("span", etiqueta));
+    f.appendChild(el("b", valor));
+    return f;
+  }
+  var hayAct = c.n_actividades !== null && c.n_actividades !== undefined;
+  var hayTot = c.total_actividades !== null && c.total_actividades !== undefined;
+  caja.appendChild(fila2("Asistencias", pts(c.asistencias)));
+  caja.appendChild(fila2("Actividades" + (hayAct ? " (" + c.n_actividades + (hayTot ? " de " + c.total_actividades : "") + ")" : ""), pts(c.actividades)));
+  caja.appendChild(fila2("Participaciones" + (c.n_participaciones !== null && c.n_participaciones !== undefined ? " (" + c.n_participaciones + ")" : ""), pts(c.participaciones)));
+  caja.appendChild(fila2("Examen", c.examen === null || c.examen === undefined ? "Pendiente" : pts(c.examen)));
   return caja;
 }
 
