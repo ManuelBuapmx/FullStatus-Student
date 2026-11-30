@@ -157,6 +157,12 @@ Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artif
 
 ## Historial de cambios
 
+### 2026-11-29 (2) — 04:02 UTC (29/11 10:02 p. m., hora de México) — Pantalla de exámenes más organizada y reproductor de YouTube que ya no deja un cuadro negro mudo
+
+- **Pantalla de exámenes (`pantallaExamenes`, `claseExamen`):** antes era una tarjeta grande por examen, con el nombre repetido y un botón «No disponible» en cada uno. Ahora hay **una tarjeta plegable por unidad** (abierta si hay algo disponible o pendiente; plegada si todo está presentado) con un chip de estado (Disponible / Pendiente / Presentado) y **una fila por examen** (Ordinario → Remedial → Extraordinarios): punto de color, tipo y el estado en una línea. **El botón solo aparece cuando el examen se puede presentar** («Comenzar» / «Continuar examen»). Arriba, un resumen («1 disponible · 2 pendientes · 3 presentados»). No cambia ninguna regla: los estados vienen igual de `mis_examenes`.
+- **Reproductor de YouTube (`crearReproductor`):** un alumno veía el cuadro del video en negro sin ningún mensaje. Causa en el código: el aviso solo salía si la API no cargaba en 8 s o si el reproductor daba un error; si cargaba la API pero el reproductor nunca arrancaba (WebView viejo, red que bloquea YouTube) no pasaba nada. Ahora: `onReady` + temporizador de 10 s que muestra la causa probable y un botón **Reintentar** (vuelve a crear el reproductor y, si hace falta, a pedir la API); el mensaje incluye la versión del WebView y avisa si es antigua (`WEBVIEW_MINIMO` = Chrome 90); el reproductor se pide a `youtube-nocookie.com` (no depende de las cookies de terceros, apagadas por defecto en el WebView); `fs: 0` oculta la pantalla completa, que este WebView no soporta y dejaba la pantalla en negro. Los errores propios del video (2, 100, 101, 150) no ofrecen reintentar.
+- **Probado** con un navegador simulado (jsdom): agrupación y apertura de unidades, un solo botón activo, resumen, y los escenarios del reproductor (listo a tiempo, cuadro negro mudo → mensaje + Reintentar, WebView Chrome 70, error 153 con reintento y 100 sin él, API que nunca carga sin duplicar la cola). **No** probado en un celular real; hay que actualizar el APK.
+
 ### 2026-11-28 (3) — Remedial automático por unidad reprobada, esté o no cargado el examen
 
 - **Problema:** un alumno con las 3 unidades reprobadas (INGLÉS VI) no veía ningún botón de remedial, porque `mis_examenes` solo listaba exámenes que ya existían en la tabla `materias` y no había filas de remedial de INGLÉS VI.

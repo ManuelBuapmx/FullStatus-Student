@@ -136,6 +136,8 @@
   /* Mensaje que aparece bajo el video cuando el reproductor de YouTube falla
      (ver crearReproductor()). */
   .video-aviso { font-size: 13px; color: #b71c1c; margin: -6px 0 12px; }
+  /* Botón «Reintentar» dentro del aviso del video (ver crearReproductor()). */
+  .video-reintentar { margin-left: 6px; padding: 4px 12px; font-size: 13px; border: 1px solid #b71c1c; border-radius: 6px; background: #fff; color: #b71c1c; }
   /* --- Pantalla de inicio (después de entrar) ---
      Tarjeta con los datos del alumno y un menú de botones grandes. */
   .perfil { background: #eef4fb; border-radius: 10px; padding: 12px 14px; margin: 12px 0 18px; }
@@ -163,10 +165,28 @@
 
   /* --- Lista de exámenes de una materia ---
      Una tarjeta por examen con su estado; el botón se activa solo si el profesor lo asignó. */
-  .ex-item { border: 2px solid #e0e0e0; border-radius: 10px; padding: 12px; margin-top: 10px; }
-  .ex-item.activo { border-color: #1565c0; }
-  .ex-nombre { font-size: 16px; font-weight: 700; text-transform: uppercase; }
-  .ex-estado { font-size: 13px; color: #555; margin: 4px 0 0; }
+  /* PRISMAL MESH (29/nov/2026): lista reorganizada. Una tarjeta por UNIDAD (plegable: abierta si pide atención) con una
+     fila por examen (Ordinario → Remedial → Extraordinarios): punto de color, tipo, estado en una línea y el botón
+     SOLO cuando se puede presentar. Antes era una tarjeta grande con botón «No disponible» por cada examen. */
+  .ex-resumen { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+  .ex-chip { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #eee; color: #555; }
+  .ex-chip.act { background: #e3f2fd; color: #1565c0; }
+  .ex-chip.pend { background: #fff3e0; color: #e65100; }
+  .ex-chip.ok { background: #e8f5e9; color: #2e7d32; }
+  .ex-unidad { border: 1px solid #e0e0e0; border-radius: 12px; margin-top: 12px; overflow: hidden; background: #fff; }
+  .ex-unidad > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; cursor: pointer; list-style: none; font-weight: 700; font-size: 16px; }
+  .ex-unidad > summary::-webkit-details-marker { display: none; }
+  .ex-unidad > summary::after { content: "▾"; color: #888; margin-left: 4px; }
+  .ex-unidad:not([open]) > summary::after { content: "▸"; }
+  .ex-fila { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-top: 1px solid #f0f0f0; }
+  .ex-punto { flex: none; width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: #bdbdbd; }
+  .ex-punto.act { background: #1565c0; }
+  .ex-punto.pend { background: #ef6c00; }
+  .ex-punto.ok { background: #2e7d32; }
+  .ex-cuerpo { flex: 1; min-width: 0; }
+  .ex-tipo { font-weight: 700; font-size: 15px; }
+  .ex-detalle { font-size: 13px; color: #555; margin-top: 2px; }
+  .ex-fila button { width: auto; flex: none; margin-top: 0; padding: 9px 14px; font-size: 14px; }
 
   /* Bloque de una unidad dentro de la pantalla de la materia (título, periodo, totales y detalle). */
   .unidad-bloque { border-top: 2px solid #e0e0e0; margin-top: 18px; padding-top: 14px; }
@@ -413,26 +433,92 @@ function mensajeErrorVideo(codigo) {
   return "No se pudo reproducir el video (código " + codigo + "). Avisa a tu profesor.";
 }
 
-// Crea el reproductor dentro de "destino" (un <div> ya presente en la pantalla).
+// Versión de Chrome que usa el «Android System WebView» del celular (se saca del user agent), o null si no se sabe.
+// Un WebView viejo (celulares con Android 7-9 sin actualizar) es una causa típica de que el reproductor de YouTube
+// se quede en un cuadro negro sin avisar nada.
+var WEBVIEW_MINIMO = 90;
+function textoVersionWebView() {
+  var m = /Chrome\/(\d+)/.exec(navigator.userAgent || "");
+  if (!m) return "";
+  var v = parseInt(m[1], 10);
+  return v < WEBVIEW_MINIMO
+    ? " Tu celular usa un WebView antiguo (Chrome " + v + "): actualiza «Android System WebView» en Play Store."
+    : " (WebView Chrome " + v + ")";
+}
+
+// Crea el reproductor dentro de "destino" (id de un <div> ya presente en la pantalla).
 // "aviso" es el elemento donde se escribe el mensaje si algo falla.
+//
+// CAMBIOS (28/nov/2026), para que un celular con problemas nunca se quede en un cuadro negro sin explicación:
+//  - onReady + temporizador de 10 s: si el reproductor no avisa que está listo ni da error, se muestra la causa
+//    probable (red que bloquea YouTube o WebView antiguo) y un botón «Reintentar».
+//  - Se pide el reproductor a youtube-nocookie.com (host): no depende de las cookies de terceros, que el WebView
+//    trae desactivadas por defecto.
+//  - fs: 0 oculta el botón de pantalla completa: este WebView no la soporta y el botón dejaba la pantalla en negro.
+//  - «Reintentar» vuelve a crear el reproductor (y a pedir la API de YouTube si nunca llegó).
 function crearReproductor(destino, idVideo, aviso) {
+  var envoltorio = document.getElementById(destino).parentNode; // contenedor del video, para poder reintentar
+  var actual = destino;                                        // id del <div> donde va (o ya va) el reproductor
+
+  // Escribe el mensaje de fallo y, si tiene sentido, el botón «Reintentar».
+  function mostrarFallo(texto, conReintento) {
+    aviso.textContent = texto + " ";
+    if (!conReintento) return;
+    var b = el("button", "Reintentar", "video-reintentar");
+    b.type = "button";
+    b.onclick = reintentar;
+    aviso.appendChild(b);
+  }
+
   function iniciar() {
-    var vars = { playsinline: 1, rel: 0 };
+    var listo = false;   // true cuando el reproductor avisó (listo o error): ya no hace falta el temporizador
+    var vars = { playsinline: 1, rel: 0, fs: 0 };
     // origin = origen de esta página (https://<id de la app>, ver MainActivity.origenBase()).
     // Si el WebView reportara "null" no se manda, para no dar un origen inválido.
     if (window.location.origin && window.location.origin !== "null") vars.origin = window.location.origin;
-    new YT.Player(destino, {
-      videoId: idVideo, width: "100%", height: "100%", playerVars: vars,
-      events: { onError: function (e) { aviso.textContent = mensajeErrorVideo(e.data); } }
+    new YT.Player(actual, {
+      videoId: idVideo, width: "100%", height: "100%", host: "https://www.youtube-nocookie.com", playerVars: vars,
+      events: {
+        onReady: function () { listo = true; aviso.textContent = ""; },
+        onError: function (e) {
+          listo = true;
+          var c = e.data;
+          // Con 2, 100, 101 y 150 el problema es del video: reintentar no lo arregla.
+          mostrarFallo(mensajeErrorVideo(c), !(c === 2 || c === 100 || c === 101 || c === 150));
+        }
+      }
     });
+    setTimeout(function () {
+      if (!listo) mostrarFallo("El video no cargó. Revisa tu conexión (algunas redes bloquean YouTube)." + textoVersionWebView(), true);
+    }, 10000);
   }
+
+  // Si en 8 s la API no llegó (sin internet, bloqueada), se avisa en vez de dejar el cuadro negro.
+  function vigilarApi() {
+    setTimeout(function () {
+      if (!ytListo) mostrarFallo("No se pudo cargar el reproductor de YouTube. Revisa tu conexión." + textoVersionWebView(), true);
+    }, 8000);
+  }
+
+  function reintentar() {
+    aviso.textContent = "";
+    envoltorio.innerHTML = "";                   // quita el reproductor roto
+    var nuevo = el("div");
+    nuevo.id = "yt-destino-" + (++ytContador);
+    envoltorio.appendChild(nuevo);
+    actual = nuevo.id;
+    if (ytListo) { iniciar(); return; }
+    // La API nunca llegó: se vuelve a pedir. «iniciar» ya está en ytCola, no se agrega otra vez.
+    var viejo = document.getElementById("yt-api");
+    if (viejo && viejo.parentNode) viejo.parentNode.removeChild(viejo);
+    cargarApiYoutube();
+    vigilarApi();
+  }
+
   if (ytListo) { iniciar(); return; }
   ytCola.push(iniciar);
   cargarApiYoutube();
-  // Si en 8 s la API no llegó (sin internet, bloqueada), se avisa en vez de dejar el cuadro negro.
-  setTimeout(function () {
-    if (!ytListo) aviso.textContent = "No se pudo cargar el reproductor de YouTube. Revisa tu conexión.";
-  }, 8000);
+  vigilarApi();
 }
 
 // ---- Estado y pantallas ----
@@ -1047,27 +1133,52 @@ function pantallaExamenes(m) {
       zona.appendChild(el("p", "Todavía no hay exámenes para esta materia. Pregúntale a tu profesor.", "aviso"));
       return;
     }
-    var unidadPrevia = null;
+    // Agrupa por unidad (la lista ya llega ordenada por unidad y, dentro, por tipo: Ordinario, Remedial, Extraordinarios).
+    var grupos = [], porTitulo = {};
     lista.forEach(function (ex) {
-      // Encabezado "Unidad N" cada vez que cambia la unidad (la lista ya llega ordenada por unidad).
-      if (ex.unidad_texto && ex.unidad_texto !== unidadPrevia) {
-        var h = el("h2", ex.unidad_texto, "mayus");
-        h.style.margin = "18px 0 0";
-        zona.appendChild(h);
-      }
-      unidadPrevia = ex.unidad_texto || null;
-      var activo = ex.estado === "disponible" || ex.estado === "en_curso";
-      var item = el("div", "", "ex-item" + (activo ? " activo" : ""));
-      // Tipo de examen (Ordinario, Remedial, Extraordinario, Extraordinario 2). La lista ya llega
-      // en ese orden desde el servidor (mis_examenes).
-      if (ex.tipo_texto) item.appendChild(el("div", ex.tipo_texto, "seccion-label"));
-      item.appendChild(el("div", ex.nombre, "ex-nombre"));
-      item.appendChild(el("p", textoEstadoExamen(ex), "ex-estado"));
-      var b = el("button", etiquetaBotonExamen(ex));
-      b.disabled = !activo;
-      if (activo) b.onclick = function () { confirmarExamen(m, ex); };
-      item.appendChild(b);
-      zona.appendChild(item);
+      var titulo = ex.unidad_texto || "General";
+      if (!porTitulo[titulo]) { porTitulo[titulo] = { titulo: titulo, items: [] }; grupos.push(porTitulo[titulo]); }
+      porTitulo[titulo].items.push(ex);
+    });
+    // Resumen de arriba: cuántos hay disponibles, pendientes y presentados.
+    var cuenta = { act: 0, pend: 0, ok: 0 };
+    lista.forEach(function (ex) { var k = claseExamen(ex); if (cuenta[k] !== undefined) cuenta[k]++; });
+    var resumen = el("div", "", "ex-resumen");
+    if (cuenta.act) resumen.appendChild(el("span", cuenta.act + (cuenta.act === 1 ? " disponible" : " disponibles"), "ex-chip act"));
+    if (cuenta.pend) resumen.appendChild(el("span", cuenta.pend + (cuenta.pend === 1 ? " pendiente" : " pendientes"), "ex-chip pend"));
+    if (cuenta.ok) resumen.appendChild(el("span", cuenta.ok + (cuenta.ok === 1 ? " presentado" : " presentados"), "ex-chip ok"));
+    if (!cuenta.act) resumen.appendChild(el("span", "Ahora no tienes exámenes para presentar", "ex-chip"));
+    zona.appendChild(resumen);
+
+    grupos.forEach(function (g) {
+      var clases = g.items.map(claseExamen);
+      var hayAct = clases.indexOf("act") >= 0;
+      var hayPend = clases.indexOf("pend") >= 0;
+      var todoOk = clases.every(function (k) { return k === "ok"; });
+      var det = el("details", "", "ex-unidad");
+      det.open = !todoOk;   // abiertas las unidades que piden atención; las ya presentadas, plegadas
+      var sum = el("summary");
+      sum.appendChild(el("span", g.titulo, "mayus"));
+      var chip = hayAct ? ["Disponible", "act"] : (hayPend ? ["Pendiente", "pend"] : (todoOk ? ["Presentado", "ok"] : null));
+      if (chip) sum.appendChild(el("span", chip[0], "ex-chip " + chip[1]));
+      det.appendChild(sum);
+      g.items.forEach(function (ex) {
+        var k = claseExamen(ex);
+        var fila = el("div", "", "ex-fila");
+        fila.appendChild(el("span", "", "ex-punto " + k));
+        var cuerpo = el("div", "", "ex-cuerpo");
+        // El título de la unidad ya está arriba: aquí solo el tipo (Ordinario, Remedial, Extraordinario...).
+        cuerpo.appendChild(el("div", ex.tipo_texto || ex.nombre, "ex-tipo"));
+        cuerpo.appendChild(el("div", textoEstadoExamen(ex), "ex-detalle"));
+        fila.appendChild(cuerpo);
+        if (k === "act") {   // el botón solo existe cuando el examen se puede presentar
+          var b = el("button", etiquetaBotonExamen(ex));
+          b.onclick = function () { confirmarExamen(m, ex); };
+          fila.appendChild(b);
+        }
+        det.appendChild(fila);
+      });
+      zona.appendChild(det);
     });
   }).catch(function () {
     zona.innerHTML = "";
@@ -1076,6 +1187,15 @@ function pantallaExamenes(m) {
     r.onclick = function () { pantallaExamenes(m); };
     zona.appendChild(r);
   });
+}
+
+// Clasifica un examen para la pantalla: act (se puede presentar), pend (falta que abra o que el profesor lo publique),
+// ok (ya presentado) o ninguno (no aplica / no asignado / cerrado).
+function claseExamen(ex) {
+  if (ex.estado === "disponible" || ex.estado === "en_curso") return "act";
+  if (ex.estado === "presentado") return "ok";
+  if (ex.estado === "aun_no_abre" || (ex.estado === "sin_examen" && ex.tipo === 2)) return "pend";
+  return "ninguno";
 }
 
 // Texto bajo el nombre del examen según su estado.
