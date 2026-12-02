@@ -367,6 +367,22 @@ function calificarExamen(examenId, respuestas) {
   return rpc("calificar_examen", conFirma("calificar", alumno.matricula, examenId, { p_materia_id: examenId, p_matricula: alumno.matricula, p_respuestas: respuestas }));
 }
 
+// Exámenes de práctica («... · Prueba»): una sola vez por alumno, dan el puntaje y no guardan resultado.
+// No usan el flujo firmado de intentos; tienen sus propias funciones (supabase/pruebas_practica.sql).
+function esPrueba(ex) { return /[\u00b7-]\s*prueba(\s*[\u00b7-].*)?$/i.test(String((ex && ex.nombre) || "")); }
+function pruebaYaHecha(examenId) {
+  return rpc("prueba_ya_hecha", { p_matricula: alumno.matricula, p_materia_id: examenId });
+}
+function obtenerPreguntasPrueba(examenId) {
+  return rpc("obtener_preguntas_prueba", { p_matricula: alumno.matricula, p_materia_id: examenId })
+    .then(function (filas) {
+      return filas.map(function (f) { return { t: f.texto, o: f.opciones, x: f.contexto || null, s: f.seccion || null }; });
+    });
+}
+function calificarPrueba(examenId, respuestas) {
+  return rpc("calificar_prueba", { p_matricula: alumno.matricula, p_materia_id: examenId, p_respuestas: respuestas });
+}
+
 // Convierte el texto de un error del servidor en un mensaje para el alumno.
 function mensajeErrorServidor(e) {
   var t = String((e && e.message) || "");
@@ -535,6 +551,7 @@ var avisoFaltantes = false; // true tras avisar de preguntas sin responder (el 2
 // ---- Reloj ----
 var relojTimer = null;   // id del setInterval, o null si no corre
 var relojFin = 0;        // momento (ms desde 1970) en que se acaba el tiempo
+var enPrueba = false;       // true mientras se contesta un examen de práctica (no guarda progreso ni resultado)
 var examenTerminado = false; // evita calificar dos veces (p. ej. botón + fin del tiempo a la vez)
 var guardarTimer = null; // temporizador que agrupa los guardados de avance
 
@@ -1237,6 +1254,10 @@ function confirmarExamen(m, ex) {
   var c = el("div", "", "card");
   c.appendChild(el("h1", "Examen"));
   c.appendChild(el("p", ex.nombre, "seccion-label mayus"));
+  var practica = esPrueba(ex);
+  if (practica) {
+    c.appendChild(el("p", "Esta es una prueba de práctica: al final verás tu puntaje, pero no se guarda ningún resultado y solo puedes hacerla UNA vez.", "info"));
+  }
   c.appendChild(el("p", "Tendrás un tiempo límite para contestar; verás el reloj arriba. Al terminar el tiempo, el examen se entrega solo con lo que lleves.", "aviso"));
   c.appendChild(el("p", "Al comenzar no podrás salir, minimizar, cambiar de pantalla ni tomar capturas. Si lo haces, el examen se cierra. Podrás reanudarlo hasta " + (ex.max_reanudaciones || 2) + " veces, sin perder el tiempo que ya corrió; después se anula.", "aviso"));
   if (ex.estado === "en_curso") {
@@ -1254,16 +1275,24 @@ function confirmarExamen(m, ex) {
     msg.textContent = "";
     var info = null;
     // 1) El servidor abre (o reanuda) el intento y dice cuánto tiempo queda.
-    iniciarIntento(ex.id).then(function (r) {
-      if (r.estado === "usado") throw errorMostrable("Ya presentaste este examen.");
-      if (r.estado === "agotado") throw errorMostrable("Se acabó el tiempo de tu intento. Se calificó el avance que habías guardado.");
-      if (r.estado === "anulado") throw errorMostrable("Tu examen se anuló por salir de la app demasiadas veces.");
-      info = r;
-      // 2) Se piden las preguntas (sin respuestas correctas).
-      return obtenerPreguntas(ex.id);
-    }).then(function (preguntas) {
+    var abrir = practica
+      ? pruebaYaHecha(ex.id).then(function (hecha) {
+          if (hecha === true) throw errorMostrable("Ya hiciste esta prueba de práctica; solo se puede una vez.");
+          info = { restante_seg: 3600, respuestas_parciales: [] };
+          return obtenerPreguntasPrueba(ex.id);
+        })
+      : iniciarIntento(ex.id).then(function (r) {
+          if (r.estado === "usado") throw errorMostrable("Ya presentaste este examen.");
+          if (r.estado === "agotado") throw errorMostrable("Se acabó el tiempo de tu intento. Se calificó el avance que habías guardado.");
+          if (r.estado === "anulado") throw errorMostrable("Tu examen se anuló por salir de la app demasiadas veces.");
+          info = r;
+          // 2) Se piden las preguntas (sin respuestas correctas).
+          return obtenerPreguntas(ex.id);
+        });
+    abrir.then(function (preguntas) {
       if (!preguntas.length) throw errorMostrable("Este examen todavía no tiene preguntas disponibles.");
       examenId = ex.id;
+      enPrueba = practica;
       PREGUNTAS = preguntas;
       SECCIONES = agruparSecciones(preguntas);
       // -1 = sin responder. Se recuperan las respuestas guardadas si el alumno está reanudando.
@@ -1347,7 +1376,7 @@ function contarSinResponder() {
 // un solo envío). Si falla (sin internet) no pasa nada: se vuelve a mandar con la siguiente
 // respuesta y, al terminar, calificar_examen manda todo.
 function programarGuardado() {
-  if (examenTerminado) return;
+  if (examenTerminado || enPrueba) return;
   if (guardarTimer) clearTimeout(guardarTimer);
   guardarTimer = setTimeout(function () {
     guardarTimer = null;
@@ -1452,8 +1481,9 @@ function pantallaFinal(titulo, texto, clase) {
 }
 
 function intentarCalificar() {
-  calificarExamen(examenId, resp).then(function (resultado) {
-    pantallaFinal("Examen terminado", alumno.nombre + ": " + resultado.correctas + " de " + resultado.total + " correctas");
+  (enPrueba ? calificarPrueba(examenId, resp) : calificarExamen(examenId, resp)).then(function (resultado) {
+    if (enPrueba) pantallaFinal("Prueba de práctica terminada", alumno.nombre + ": " + resultado.correctas + " de " + resultado.total + " correctas. Es solo práctica: este resultado no se guarda.");
+    else pantallaFinal("Examen terminado", alumno.nombre + ": " + resultado.correctas + " de " + resultado.total + " correctas");
   }).catch(function (e) {
     var t = String((e && e.message) || "");
     // El servidor ya cerró el examen por su cuenta: no tiene caso reintentar.
