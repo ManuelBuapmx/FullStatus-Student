@@ -1,6 +1,6 @@
 # Propiedad intelectual de PRISMAL MESH. Todos los derechos reservados.
 #
-# Compila el APK de depuración en GitHub Actions.
+# Compila el APK de reparto (RELEASE, no debug) en GitHub Actions.
 # Se dispara en cada push a main, o a mano desde la pestaña Actions
 # (workflow_dispatch). El APK queda como "artifact" descargable del run.
 #
@@ -69,8 +69,8 @@ jobs:
           CMK_KEYSTORE_B64: ${{ secrets.CMK_KEYSTORE_B64 }}
         run: |
           if [ -z "$CMK_KEYSTORE_B64" ]; then
-            echo "::warning::No hay secreto CMK_KEYSTORE_B64: el APK sale con firma de depuración efímera y no se podrá instalar encima de una versión anterior (ver README, 'Firma estable del APK')."
-            exit 0
+            echo "::error::Falta el secreto CMK_KEYSTORE_B64. El APK que se reparte es RELEASE y necesita la llave estable: sin ella saldría firmado con la llave de depuración y no se podría instalar encima del que ya tienen los alumnos (ver README, 'Firma estable del APK')."
+            exit 1
           fi
           echo "$CMK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cmk.keystore"
           echo "CMK_KEYSTORE_FILE=$RUNNER_TEMP/cmk.keystore" >> "$GITHUB_ENV"
@@ -89,7 +89,12 @@ jobs:
 
       # --no-daemon: en un runner efímero no sirve dejar el daemon vivo.
       # build.gradle.kts lee estas variables y las mete en BuildConfig / la firma.
-      - run: gradle assembleDebug --no-daemon
+      # SEGURIDAD (6/dic/2026): se compila RELEASE, no debug. El APK de depuración lleva la bandera
+      # "debuggable": con un cable USB se le puede conectar un depurador, leer la clave de firma de las
+      # llamadas y, en varias versiones de Android, abrir la consola del WebView durante el examen
+      # (desde ahí se apaga la vigilancia con Android.terminarExamen() y se leen las preguntas).
+      # El tipo release pone isDebuggable = false (ver build.gradle.kts).
+      - run: gradle assembleRelease --no-daemon
         env:
           CMK_FIRMA_SECRETO: ${{ secrets.CMK_FIRMA_SECRETO }}
           CMK_KEYSTORE_PASS: ${{ secrets.CMK_KEYSTORE_PASS }}
@@ -104,7 +109,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FullStatus-Student-apk
-          path: build/outputs/apk/debug/*.apk
+          path: build/outputs/apk/release/*.apk
           retention-days: 7
 
       # PRISMAL MESH: ACTUALIZACIÓN OBLIGATORIA. Al terminar la build, sube config.version_minima en
@@ -115,10 +120,18 @@ jobs:
         if: ${{ (github.event_name == 'workflow_dispatch' && inputs.exigir_version) || contains(github.event.head_commit.message, '[exigir]') }}
         env:
           CMK_FIRMA_SECRETO: ${{ secrets.CMK_FIRMA_SECRETO }}
+          CMK_SERVICE_ROLE_KEY: ${{ secrets.CMK_SERVICE_ROLE_KEY }}
           VERSION: ${{ github.run_number }}
+        # SEGURIDAD (6/dic/2026): antes esta llamada usaba la clave anon que viene dentro del APK. Como esa
+        # clave se puede extraer, cualquiera podía subir version_minima y dejar a TODOS los alumnos fuera de
+        # los exámenes. exigir_version ya no es llamable por el rol anon: hay que usar la clave service_role
+        # (Supabase > Project Settings > API > service_role), guardada en el secreto CMK_SERVICE_ROLE_KEY.
         run: |
-          KEY=$(grep -oE 'SUPABASE_ANON_KEY = "[^"]+"' src/main/assets/index.html | cut -d'"' -f2)
+          if [ -z "$CMK_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Falta el secreto CMK_SERVICE_ROLE_KEY (clave service_role de Supabase). Sin él no se puede subir la versión mínima. El APK sí se compiló y está en los artifacts."
+            exit 1
+          fi
           URL=$(grep -oE 'SUPABASE_URL = "[^"]+"' src/main/assets/index.html | cut -d'"' -f2)
           curl -fsS -X POST "$URL/rest/v1/rpc/exigir_version" \
-            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -H "apikey: $CMK_SERVICE_ROLE_KEY" -H "Authorization: Bearer $CMK_SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
             -d "{\"p_version\": $VERSION, \"p_secreto\": \"$CMK_FIRMA_SECRETO\"}"
