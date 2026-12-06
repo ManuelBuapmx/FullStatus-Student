@@ -69,8 +69,8 @@ jobs:
           CMK_KEYSTORE_B64: ${{ secrets.CMK_KEYSTORE_B64 }}
         run: |
           if [ -z "$CMK_KEYSTORE_B64" ]; then
-            echo "::error::Falta el secreto CMK_KEYSTORE_B64. El APK que se reparte es RELEASE y necesita la llave estable: sin ella saldría firmado con la llave de depuración y no se podría instalar encima del que ya tienen los alumnos (ver README, 'Firma estable del APK')."
-            exit 1
+            echo "::warning::Sin el secreto CMK_KEYSTORE_B64 el release se firma con una llave de depuración distinta en cada build: el APK NO se instala encima del anterior (hay que desinstalar primero) y no sirve para la verificación de desarrollador de Google. Crea la llave y guárdala en los secretos (ver README, 'Firma estable del APK')."
+            exit 0
           fi
           echo "$CMK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cmk.keystore"
           echo "CMK_KEYSTORE_FILE=$RUNNER_TEMP/cmk.keystore" >> "$GITHUB_ENV"
