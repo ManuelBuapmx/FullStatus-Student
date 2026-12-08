@@ -173,6 +173,8 @@
   .ex-chip.act { background: #e3f2fd; color: #1565c0; }
   .ex-chip.pend { background: #fff3e0; color: #e65100; }
   .ex-chip.ok { background: #e8f5e9; color: #2e7d32; }
+  .ex-etapa { border-color: #f0b429; }
+  .ex-etapa > summary { background: #fff8e7; }
   .ex-unidad { border: 1px solid #e0e0e0; border-radius: 12px; margin-top: 12px; overflow: hidden; background: #fff; }
   .ex-unidad > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px; cursor: pointer; list-style: none; font-weight: 700; font-size: 16px; }
   .ex-unidad > summary::-webkit-details-marker { display: none; }
@@ -1154,12 +1156,22 @@ function pantallaExamenes(m) {
       return;
     }
     // Agrupa por unidad (la lista ya llega ordenada por unidad y, dentro, por tipo: Ordinario, Remedial, Extraordinarios).
-    var grupos = [], porTitulo = {};
+    // PRISMAL MESH (8/dic/2026): los extraordinarios NO van dentro de su unidad; se juntan abajo en su propio apartado
+    // ("Extraordinario 1" con un renglón por cada unidad reprobada), que es como se aplican.
+    var grupos = [], porTitulo = {}, etapas = [], porEtapa = {};
     lista.forEach(function (ex) {
+      if ((ex.tipo || 1) >= 3) {
+        var te = ex.tipo_texto || "Extraordinario";
+        if (!porEtapa[te]) { porEtapa[te] = { titulo: te, tipo: ex.tipo, items: [] }; etapas.push(porEtapa[te]); }
+        porEtapa[te].items.push(ex);
+        return;
+      }
       var titulo = ex.unidad_texto || "General";
       if (!porTitulo[titulo]) { porTitulo[titulo] = { titulo: titulo, items: [] }; grupos.push(porTitulo[titulo]); }
       porTitulo[titulo].items.push(ex);
     });
+    etapas.sort(function (a, b) { return (a.tipo || 0) - (b.tipo || 0); });
+    etapas.forEach(function (et) { et.items.sort(function (a, b) { return (a.unidad || 0) - (b.unidad || 0); }); });
     // Resumen de arriba: cuántos hay disponibles, pendientes y presentados.
     var cuenta = { act: 0, pend: 0, ok: 0 };
     lista.forEach(function (ex) { var k = claseExamen(ex); if (cuenta[k] !== undefined) cuenta[k]++; });
@@ -1200,6 +1212,37 @@ function pantallaExamenes(m) {
       });
       zona.appendChild(det);
     });
+
+    // Apartados de Extraordinario 1 / 2 / 3: un renglón (y su botón) por cada unidad que le toca.
+    etapas.forEach(function (et) {
+      var clases = et.items.map(claseExamen);
+      var hayAct = clases.indexOf("act") >= 0, hayPend = clases.indexOf("pend") >= 0;
+      var todoOk = clases.every(function (k) { return k === "ok"; });
+      var det = el("details", "", "ex-unidad ex-etapa");
+      det.open = !todoOk;
+      var sum = el("summary");
+      sum.appendChild(el("span", et.titulo, "mayus"));
+      var chip = hayAct ? ["Disponible", "act"] : (hayPend ? ["Pendiente", "pend"] : (todoOk ? ["Presentado", "ok"] : null));
+      if (chip) sum.appendChild(el("span", chip[0], "ex-chip " + chip[1]));
+      det.appendChild(sum);
+      et.items.forEach(function (ex) {
+        var k = claseExamen(ex);
+        var fila = el("div", "", "ex-fila");
+        fila.appendChild(el("span", "", "ex-punto " + k));
+        var cuerpo = el("div", "", "ex-cuerpo");
+        // Aquí el encabezado ya dice la etapa: el renglón lleva la UNIDAD.
+        cuerpo.appendChild(el("div", ex.unidad_texto || ex.nombre, "ex-tipo"));
+        cuerpo.appendChild(el("div", textoEstadoExamen(ex), "ex-detalle"));
+        fila.appendChild(cuerpo);
+        if (k === "act") {
+          var b = el("button", etiquetaBotonExamen(ex));
+          b.onclick = function () { confirmarExamen(m, ex); };
+          fila.appendChild(b);
+        }
+        det.appendChild(fila);
+      });
+      zona.appendChild(det);
+    });
   }).catch(function () {
     zona.innerHTML = "";
     zona.appendChild(el("p", "No se pudieron cargar los exámenes. Revisa tu conexión e inténtalo de nuevo.", "aviso"));
@@ -1214,7 +1257,7 @@ function pantallaExamenes(m) {
 function claseExamen(ex) {
   if (ex.estado === "disponible" || ex.estado === "en_curso") return "act";
   if (ex.estado === "presentado") return "ok";
-  if (ex.estado === "aun_no_abre" || (ex.estado === "sin_examen" && ex.tipo === 2)) return "pend";
+  if (ex.estado === "aun_no_abre" || (ex.estado === "sin_examen" && (ex.tipo || 1) >= 2)) return "pend";
   return "ninguno";
 }
 
@@ -1235,6 +1278,7 @@ function textoEstadoExamen(ex) {
     // PRISMAL MESH (28/nov/2026): el servidor agrega un Remedial (tipo 2, sin id) a cada unidad reprobada aunque
     // el profesor todavía no lo haya cargado. Se explica en vez del aviso genérico de "sin examen".
     if (ex.tipo === 2) return "Reprobaste esta unidad: te toca el remedial. Aún no está cargado; se habilitará en cuanto tu profesor lo publique.";
+    if ((ex.tipo || 1) >= 3) return "No aprobaste el remedial de esta unidad. Aún no está cargado; se habilitará en cuanto tu profesor lo publique.";
     return "Aún no hay examen para esta unidad.";
   }
   if (ex.estado === "no_asignado") return "Tu profesor aún no te lo ha asignado.";
