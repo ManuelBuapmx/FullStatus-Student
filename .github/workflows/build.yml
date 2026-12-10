@@ -60,26 +60,47 @@ jobs:
             exit 1
           fi
 
-      # CAMBIO (2/oct/2026): FIRMA ESTABLE DEL APK. Si existe el secreto CMK_KEYSTORE_B64 (la llave
-      # en base64), se escribe en una carpeta TEMPORAL del runner (nunca dentro del repo, así que no
-      # hay nada que comitear) y se le pasa su ruta a Gradle. Sin el secreto, el build sigue con la
-      # llave de depuración por defecto, pero se avisa: ese APK no se podrá instalar encima de otro.
-      - name: Preparar llave de firma estable
-        env:
-          CMK_KEYSTORE_B64: ${{ secrets.CMK_KEYSTORE_B64 }}
-        run: |
-          if [ -z "$CMK_KEYSTORE_B64" ]; then
-            echo "::warning::Sin el secreto CMK_KEYSTORE_B64 el release se firma con una llave de depuración distinta en cada build: el APK NO se instala encima del anterior (hay que desinstalar primero) y no sirve para la verificación de desarrollador de Google. Crea la llave y guárdala en los secretos (ver README, 'Firma estable del APK')."
-            exit 0
-          fi
-          echo "$CMK_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cmk.keystore"
-          echo "CMK_KEYSTORE_FILE=$RUNNER_TEMP/cmk.keystore" >> "$GITHUB_ENV"
-
       # Java 17: requerido por el plugin de Android 8.x (ver build.gradle.kts).
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      # CAMBIO (2/oct/2026): FIRMA ESTABLE DEL APK. La llave (secreto CMK_KEYSTORE_B64, en base64) se
+      # escribe en una carpeta TEMPORAL del runner (nunca dentro del repo, así que no hay nada que
+      # comitear) y se le pasa su ruta a Gradle.
+      # CAMBIO (10/dic/2026): la llave ya es OBLIGATORIA. Antes, sin el secreto, el build seguía con una
+      # llave de depuración de un solo uso y solo avisaba: ese APK no se instala encima del anterior.
+      # Ahora el build se detiene si falta cualquiera de los 4 secretos, si el base64 no es válido o si
+      # la contraseña y el alias no abren la llave (se prueba con keytool: por eso va después de Java).
+      - name: Preparar llave de firma estable
+        env:
+          CMK_KEYSTORE_B64: ${{ secrets.CMK_KEYSTORE_B64 }}
+          CMK_KEYSTORE_PASS: ${{ secrets.CMK_KEYSTORE_PASS }}
+          CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
+          CMK_KEY_PASS: ${{ secrets.CMK_KEY_PASS }}
+        run: |
+          for s in CMK_KEYSTORE_B64 CMK_KEYSTORE_PASS CMK_KEY_ALIAS CMK_KEY_PASS; do
+            if [ -z "${!s}" ]; then
+              echo "::error::Falta el secreto $s. Sin la llave estable el APK no se instalaría encima del anterior, así que no se compila (ver README, 'Firma estable del APK')."
+              exit 1
+            fi
+          done
+          LLAVE="$RUNNER_TEMP/cmk.keystore"
+          if ! printf '%s' "$CMK_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$LLAVE" 2>/dev/null || [ ! -s "$LLAVE" ]; then
+            echo "::error::CMK_KEYSTORE_B64 no es un base64 válido: vuelve a pegar completo el contenido de CMK_KEYSTORE_B64.txt."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::La llave no abre con CMK_KEYSTORE_PASS y CMK_KEY_ALIAS: deben ser los valores de LEEME-llave.txt."
+            exit 1
+          fi
+          if keytool -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" 2>/dev/null | grep -qi "type: PKCS12" && [ "$CMK_KEY_PASS" != "$CMK_KEYSTORE_PASS" ]; then
+            echo "::error::En una llave PKCS12, CMK_KEY_PASS debe ser igual a CMK_KEYSTORE_PASS (la contraseña de LEEME-llave.txt)."
+            exit 1
+          fi
+          echo "CMK_KEYSTORE_FILE=$LLAVE" >> "$GITHUB_ENV"
+          echo "Llave estable lista."
 
       # Instala Gradle 8.9 (el repo no incluye gradlew). Mantener compatible
       # con la versión del plugin de Android en build.gradle.kts.
@@ -102,25 +123,22 @@ jobs:
           CMK_KEY_PASS: ${{ secrets.CMK_KEY_PASS }}
 
       # CAMBIO (10/dic/2026): comprueba con qué llave salió firmado el APK. Muestra la huella SHA-256
-      # del certificado y, si existe la llave estable (CMK_KEYSTORE_B64), detiene el build cuando el APK
-      # no salió firmado con ella: un APK con otra firma no se instala encima del anterior.
+      # del certificado y detiene el build si no coincide con la de la llave estable: un APK con otra
+      # firma no se instala encima del anterior, así que no debe llegar a los artifacts.
       - name: Verificar la firma del APK
         env:
           CMK_KEYSTORE_PASS: ${{ secrets.CMK_KEYSTORE_PASS }}
           CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
         run: |
+          if [ -z "${CMK_KEYSTORE_FILE:-}" ]; then echo "::error::No llegó la llave estable a este paso."; exit 1; fi
           APK=$(ls build/outputs/apk/release/*.apk | head -n 1)
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
           REAL=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "certificate SHA-256 digest" | head -n 1 | sed 's/.*digest: *//' | tr 'A-F' 'a-f')
+          ESPERADA=$(keytool -list -v -keystore "$CMK_KEYSTORE_FILE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')
           echo "Huella SHA-256 del certificado del APK: $REAL"
-          if [ -n "${CMK_KEYSTORE_FILE:-}" ]; then
-            ESPERADA=$(keytool -list -v -keystore "$CMK_KEYSTORE_FILE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')
-            echo "Huella de la llave estable:             $ESPERADA"
-            if [ -z "$REAL" ] || [ "$REAL" != "$ESPERADA" ]; then echo "::error::El APK no salió firmado con la llave estable"; exit 1; fi
-            echo "OK: firmado con la llave estable (se instala encima de la versión anterior)."
-          else
-            echo "::warning::APK firmado con una llave de depuración de un solo uso (falta CMK_KEYSTORE_B64)."
-          fi
+          echo "Huella de la llave estable:             $ESPERADA"
+          if [ -z "$REAL" ] || [ "$REAL" != "$ESPERADA" ]; then echo "::error::El APK no salió firmado con la llave estable"; exit 1; fi
+          echo "OK: firmado con la llave estable (se instala encima de la versión anterior)."
 
       # Publica el APK para descargarlo desde la página del run.
       # Si cambias la estructura del proyecto, revisa que esta ruta siga existiendo.

@@ -153,7 +153,7 @@ El panel cuenta las filas afectadas por cada operación; si la base no deja modi
 
 Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artifact `FullStatus-Student-apk`. `admin.html` no se compila: se sube/abre aparte.
 
-**Secreto requerido:** el workflow exige el secreto de GitHub `CMK_FIRMA_SECRETO` (Settings → Secrets and variables → Actions → New repository secret). Los secretos son **por repositorio**: no viajan al copiar o clonar el código. Es un valor propio (por ejemplo 64 caracteres aleatorios, en una sola línea) con el que se prepara la llave de firma estable del APK. **Guárdalo en un lugar seguro**: GitHub no lo vuelve a mostrar, y si cambia, el APK sale con otra firma y Android pide desinstalar la versión anterior antes de instalarlo. Sin este secreto el paso "Verificar secreto de firma" detiene el build.
+**Secreto requerido:** el workflow exige el secreto de GitHub `CMK_FIRMA_SECRETO` (Settings → Secrets and variables → Actions → New repository secret). Los secretos son **por repositorio**: no viajan al copiar o clonar el código. Es la clave con la que la app firma sus llamadas al servidor (64 caracteres aleatorios, en una sola línea) y debe ser **idéntica** a la fila `firma_secreto` de la tabla `config` de Supabase: si cambia en un lado y no en el otro, la app ya no puede calificar. No tiene que ver con la firma del APK (esa es la llave de la sección siguiente). **Guárdalo en un lugar seguro**: GitHub no lo vuelve a mostrar. Sin este secreto el paso "Verificar secreto de firma" detiene el build.
 
 ### Firma estable del APK
 
@@ -166,9 +166,17 @@ Para que cada APK nuevo se instale **encima** del anterior (sin desinstalar), to
 | `CMK_KEY_ALIAS` | Alias dentro del archivo (`fullstatus-student`) |
 | `CMK_KEY_PASS` | Contraseña de la clave (en PKCS12 es la misma que `CMK_KEYSTORE_PASS`) |
 
-La llave se genera en la PC del profesor (nunca en el repo) con `keytool` y se respalda fuera de la computadora: **si se pierde, ningún APK futuro se podrá instalar encima** y habrá que desinstalar la app en todos los teléfonos. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si existe la llave y el APK no salió firmado con ella. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
+La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con `keytool`, en la carpeta `FullStatus-Student-llave` junto con `LEEME-llave.txt` (contraseña y alias), y se respalda fuera de la computadora: **si se pierde, ningún APK futuro se podrá instalar encima** y habrá que desinstalar la app en todos los teléfonos.
+
+**La llave es obligatoria.** El paso «Preparar llave de firma estable» detiene el build si falta cualquiera de los 4 secretos, si el base64 no es válido o si la contraseña y el alias no abren la llave. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si el APK no salió firmado con ella. Así ya no puede llegar a los artifacts un APK con llave de un solo uso. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
 
 ## Historial de cambios
+
+- **10/dic/2026 (2) — La llave estable ya existe y es obligatoria.**
+  - **Llave:** el profesor la generó en su PC (PKCS12, RSA 4096, alias `fullstatus-student`, 10 000 días de validez) con un script de PowerShell que también crea los 4 secretos (con `gh`) o abre la página para crearlos a mano.
+  - **Workflow:** «Preparar llave de firma estable» pasa después de instalar Java y ahora **detiene el build** si falta un secreto, si el base64 no es válido (antes de decodificarlo se le quitan espacios y saltos de línea, por si se pegó en varias líneas), si la contraseña y el alias no abren la llave, o si en una llave PKCS12 `CMK_KEY_PASS` no es igual a `CMK_KEYSTORE_PASS`. Antes solo avisaba y seguía con una llave de un solo uso. «Verificar la firma del APK» ya no tiene rama de aviso: o el APK sale con la llave estable o el build falla.
+  - **README:** se corrigió la descripción de `CMK_FIRMA_SECRETO`, que la confundía con la llave del APK (es la clave de firma de las llamadas, igual a `config.firma_secreto`).
+  - **Probado** en local con una llave de prueba: 7 casos del paso de preparación (todo bien con el base64 partido en líneas CRLF, falta un secreto, falta la llave, base64 roto, contraseña equivocada, alias equivocado, contraseñas distintas) y 3 de la verificación (misma llave, otra llave, sin llave).
 
 - **10/dic/2026 — Firma estable: verificación en cada build.** Nuevo paso «Verificar la firma del APK» (huella SHA-256 del certificado; con llave estable, falla si el APK no salió firmado con ella). Sección «Firma estable del APK» con los 4 secretos. Pendiente: que el profesor genere la llave y cree los secretos.
 
