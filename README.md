@@ -155,7 +155,22 @@ Push a `main` (o "Run workflow" en la pestaña Actions). El APK queda como artif
 
 **Secreto requerido:** el workflow exige el secreto de GitHub `CMK_FIRMA_SECRETO` (Settings → Secrets and variables → Actions → New repository secret). Los secretos son **por repositorio**: no viajan al copiar o clonar el código. Es un valor propio (por ejemplo 64 caracteres aleatorios, en una sola línea) con el que se prepara la llave de firma estable del APK. **Guárdalo en un lugar seguro**: GitHub no lo vuelve a mostrar, y si cambia, el APK sale con otra firma y Android pide desinstalar la versión anterior antes de instalarlo. Sin este secreto el paso "Verificar secreto de firma" detiene el build.
 
+### Firma estable del APK
+
+Para que cada APK nuevo se instale **encima** del anterior (sin desinstalar), todos deben firmarse con la misma llave. El workflow la toma de 4 secretos del repo (Settings → Secrets and variables → Actions):
+
+| Secreto | Qué es |
+|---|---|
+| `CMK_KEYSTORE_B64` | El archivo de la llave (`.jks`, PKCS12) en base64, en una sola línea |
+| `CMK_KEYSTORE_PASS` | Contraseña de la llave |
+| `CMK_KEY_ALIAS` | Alias dentro del archivo (`fullstatus-student`) |
+| `CMK_KEY_PASS` | Contraseña de la clave (en PKCS12 es la misma que `CMK_KEYSTORE_PASS`) |
+
+La llave se genera en la PC del profesor (nunca en el repo) con `keytool` y se respalda fuera de la computadora: **si se pierde, ningún APK futuro se podrá instalar encima** y habrá que desinstalar la app en todos los teléfonos. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si existe la llave y el APK no salió firmado con ella. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
+
 ## Historial de cambios
+
+- **10/dic/2026 — Firma estable: verificación en cada build.** Nuevo paso «Verificar la firma del APK» (huella SHA-256 del certificado; con llave estable, falla si el APK no salió firmado con ella). Sección «Firma estable del APK» con los 4 secretos. Pendiente: que el profesor genere la llave y cree los secretos.
 
 - **8/dic/2026 — Apartado «Extraordinario 1» con un botón por unidad reprobada.**
   - **Pedido:** una vez presentados todos los remediales, si reprobó el de alguna unidad, que abajo aparezca el apartado Extraordinario 1 con los botones Unidad 1, Unidad 2, Unidad 3… según las unidades reprobadas.

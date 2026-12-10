@@ -101,6 +101,27 @@ jobs:
           CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
           CMK_KEY_PASS: ${{ secrets.CMK_KEY_PASS }}
 
+      # CAMBIO (10/dic/2026): comprueba con qué llave salió firmado el APK. Muestra la huella SHA-256
+      # del certificado y, si existe la llave estable (CMK_KEYSTORE_B64), detiene el build cuando el APK
+      # no salió firmado con ella: un APK con otra firma no se instala encima del anterior.
+      - name: Verificar la firma del APK
+        env:
+          CMK_KEYSTORE_PASS: ${{ secrets.CMK_KEYSTORE_PASS }}
+          CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
+        run: |
+          APK=$(ls build/outputs/apk/release/*.apk | head -n 1)
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
+          REAL=$("$APKSIGNER" verify --print-certs "$APK" | grep -i "certificate SHA-256 digest" | head -n 1 | sed 's/.*digest: *//' | tr 'A-F' 'a-f')
+          echo "Huella SHA-256 del certificado del APK: $REAL"
+          if [ -n "${CMK_KEYSTORE_FILE:-}" ]; then
+            ESPERADA=$(keytool -list -v -keystore "$CMK_KEYSTORE_FILE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" | grep -i "SHA256:" | head -n 1 | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f')
+            echo "Huella de la llave estable:             $ESPERADA"
+            if [ -z "$REAL" ] || [ "$REAL" != "$ESPERADA" ]; then echo "::error::El APK no salió firmado con la llave estable"; exit 1; fi
+            echo "OK: firmado con la llave estable (se instala encima de la versión anterior)."
+          else
+            echo "::warning::APK firmado con una llave de depuración de un solo uso (falta CMK_KEYSTORE_B64)."
+          fi
+
       # Publica el APK para descargarlo desde la página del run.
       # Si cambias la estructura del proyecto, revisa que esta ruta siga existiendo.
       # retention-days: 7 -> el APK lleva dentro la clave de firma de llamadas; si el repo fuera
