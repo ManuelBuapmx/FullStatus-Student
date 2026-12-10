@@ -80,6 +80,25 @@ jobs:
           CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
           CMK_KEY_PASS: ${{ secrets.CMK_KEY_PASS }}
         run: |
+          # Diagnóstico para cuando la llave no abre. No imprime ningún secreto (además GitHub los
+          # enmascara con ***): solo tamaños, si traen espacios, la huella del archivo y el error real.
+          diagnostico() {
+            echo "--- Diagnóstico de la llave (sin secretos) ---"
+            echo "Base64: ${#CMK_KEYSTORE_B64} caracteres; archivo decodificado: $(stat -c %s "$LLAVE" 2>/dev/null || echo 0) bytes"
+            echo "SHA-256 del archivo: $(sha256sum "$LLAVE" 2>/dev/null | cut -d' ' -f1)"
+            if openssl asn1parse -inform DER -in "$LLAVE" > /dev/null 2>&1; then echo "Estructura del archivo: completa"; else echo "Estructura del archivo: ROTA (base64 incompleto o alterado)"; fi
+            for s in CMK_KEYSTORE_PASS CMK_KEY_ALIAS CMK_KEY_PASS; do
+              v="${!s}"; t="$(printf '%s' "$v" | tr -d ' \r\n\t')"
+              if [ "$v" != "$t" ]; then echo "$s: ${#v} caracteres, TRAE espacios o saltos de línea"; else echo "$s: ${#v} caracteres"; fi
+            done
+            for jh in "$JAVA_HOME" "${JAVA_HOME_21_X64:-}" "${JAVA_HOME_25_X64:-}"; do
+              { [ -n "$jh" ] && [ -x "$jh/bin/keytool" ]; } || continue
+              echo "keytool de $("$jh/bin/java" -version 2>&1 | head -n 1):"
+              "$jh/bin/keytool" -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" 2>&1 | grep -iE "error|type|contains|Entry" | head -n 4 | sed 's/^/    /'
+            done
+            echo "openssl con la contraseña:"
+            openssl pkcs12 -in "$LLAVE" -info -nokeys -nocerts -noout -passin env:CMK_KEYSTORE_PASS 2>&1 | head -n 6 | sed 's/^/    /'
+          }
           for s in CMK_KEYSTORE_B64 CMK_KEYSTORE_PASS CMK_KEY_ALIAS CMK_KEY_PASS; do
             if [ -z "${!s}" ]; then
               echo "::error::Falta el secreto $s. Sin la llave estable el APK no se instalaría encima del anterior, así que no se compila (ver README, 'Firma estable del APK')."
@@ -88,10 +107,13 @@ jobs:
           done
           LLAVE="$RUNNER_TEMP/cmk.keystore"
           if ! printf '%s' "$CMK_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$LLAVE" 2>/dev/null || [ ! -s "$LLAVE" ]; then
+            diagnostico
             echo "::error::CMK_KEYSTORE_B64 no es un base64 válido: vuelve a pegar completo el contenido de CMK_KEYSTORE_B64.txt."
             exit 1
           fi
-          if ! keytool -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" > /dev/null 2>&1; then
+          if ! SALIDA=$(keytool -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" 2>&1); then
+            echo "keytool: $(echo "$SALIDA" | grep -i error | head -n 2)"
+            diagnostico
             echo "::error::La llave no abre con CMK_KEYSTORE_PASS y CMK_KEY_ALIAS: deben ser los valores de LEEME-llave.txt."
             exit 1
           fi
