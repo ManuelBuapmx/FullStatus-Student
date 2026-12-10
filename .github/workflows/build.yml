@@ -74,8 +74,12 @@ jobs:
       # Ahora el build se detiene si falta cualquiera de los 4 secretos, si el base64 no es válido o si
       # la contraseña y el alias no abren la llave (se prueba con keytool: por eso va después de Java).
       - name: Preparar llave de firma estable
+        # CMK_KEYSTORE_B64_2 (opcional): segunda mitad del base64. Al pegar los ~5,900 caracteres de la
+        # llave en la página de GitHub el texto se cortó en 5,120 (10/dic/2026), así que puede ir en dos
+        # secretos; aquí se unen en orden: CMK_KEYSTORE_B64 + CMK_KEYSTORE_B64_2.
         env:
           CMK_KEYSTORE_B64: ${{ secrets.CMK_KEYSTORE_B64 }}
+          CMK_KEYSTORE_B64_2: ${{ secrets.CMK_KEYSTORE_B64_2 }}
           CMK_KEYSTORE_PASS: ${{ secrets.CMK_KEYSTORE_PASS }}
           CMK_KEY_ALIAS: ${{ secrets.CMK_KEY_ALIAS }}
           CMK_KEY_PASS: ${{ secrets.CMK_KEY_PASS }}
@@ -84,7 +88,7 @@ jobs:
           # enmascara con ***): solo tamaños, si traen espacios, la huella del archivo y el error real.
           diagnostico() {
             echo "--- Diagnóstico de la llave (sin secretos) ---"
-            echo "Base64: ${#CMK_KEYSTORE_B64} caracteres; archivo decodificado: $(stat -c %s "$LLAVE" 2>/dev/null || echo 0) bytes"
+            echo "Base64: ${#B64} caracteres (CMK_KEYSTORE_B64: ${#CMK_KEYSTORE_B64}, CMK_KEYSTORE_B64_2: ${#CMK_KEYSTORE_B64_2}); archivo decodificado: $(stat -c %s "$LLAVE" 2>/dev/null || echo 0) bytes"
             echo "SHA-256 del archivo: $(sha256sum "$LLAVE" 2>/dev/null | cut -d' ' -f1)"
             if openssl asn1parse -inform DER -in "$LLAVE" > /dev/null 2>&1; then echo "Estructura del archivo: completa"; else echo "Estructura del archivo: ROTA (base64 incompleto o alterado)"; fi
             for s in CMK_KEYSTORE_PASS CMK_KEY_ALIAS CMK_KEY_PASS; do
@@ -106,9 +110,15 @@ jobs:
             fi
           done
           LLAVE="$RUNNER_TEMP/cmk.keystore"
-          if ! printf '%s' "$CMK_KEYSTORE_B64" | tr -d ' \r\n\t' | base64 -d > "$LLAVE" 2>/dev/null || [ ! -s "$LLAVE" ]; then
+          B64=$(printf '%s%s' "$CMK_KEYSTORE_B64" "${CMK_KEYSTORE_B64_2:-}" | tr -d ' \r\n\t')
+          if ! printf '%s' "$B64" | base64 -d > "$LLAVE" 2>/dev/null || [ ! -s "$LLAVE" ]; then
             diagnostico
             echo "::error::CMK_KEYSTORE_B64 no es un base64 válido: vuelve a pegar completo el contenido de CMK_KEYSTORE_B64.txt."
+            exit 1
+          fi
+          if ! openssl asn1parse -inform DER -in "$LLAVE" > /dev/null 2>&1; then
+            diagnostico
+            echo "::error::La llave llegó incompleta o con las mitades al revés: el base64 mide ${#B64} caracteres y debe medir lo mismo que CMK_KEYSTORE_B64.txt. Si al pegarlo se corta, divídelo en CMK_KEYSTORE_B64 y CMK_KEYSTORE_B64_2 (ver README, 'Firma estable del APK')."
             exit 1
           fi
           if ! SALIDA=$(keytool -list -keystore "$LLAVE" -storepass "$CMK_KEYSTORE_PASS" -alias "$CMK_KEY_ALIAS" 2>&1); then

@@ -161,7 +161,8 @@ Para que cada APK nuevo se instale **encima** del anterior (sin desinstalar), to
 
 | Secreto | Qué es |
 |---|---|
-| `CMK_KEYSTORE_B64` | El archivo de la llave (`.jks`, PKCS12) en base64, en una sola línea |
+| `CMK_KEYSTORE_B64` | El archivo de la llave (`.jks`, PKCS12) en base64, en una sola línea (o su primera mitad, ver abajo) |
+| `CMK_KEYSTORE_B64_2` | Opcional: la segunda mitad del base64. Al pegar los ~5,800 caracteres en la página de GitHub el texto se cortó en 5,120, así que la llave va en dos mitades y el workflow las une en orden |
 | `CMK_KEYSTORE_PASS` | Contraseña de la llave |
 | `CMK_KEY_ALIAS` | Alias dentro del archivo (`fullstatus-student`) |
 | `CMK_KEY_PASS` | Contraseña de la clave (en PKCS12 es la misma que `CMK_KEYSTORE_PASS`) |
@@ -176,6 +177,7 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
   - **Llave:** el profesor la generó en su PC (PKCS12, RSA 4096, alias `fullstatus-student`, 10 000 días de validez) con un script de PowerShell que también crea los 4 secretos (con `gh`) o abre la página para crearlos a mano.
   - **Workflow:** «Preparar llave de firma estable» pasa después de instalar Java y ahora **detiene el build** si falta un secreto, si el base64 no es válido (antes de decodificarlo se le quitan espacios y saltos de línea, por si se pegó en varias líneas), si la contraseña y el alias no abren la llave, o si en una llave PKCS12 `CMK_KEY_PASS` no es igual a `CMK_KEYSTORE_PASS`. Antes solo avisaba y seguía con una llave de un solo uso. «Verificar la firma del APK» ya no tiene rama de aviso: o el APK sale con la llave estable o el build falla.
   - **README:** se corrigió la descripción de `CMK_FIRMA_SECRETO`, que la confundía con la llave del APK (es la clave de firma de las llamadas, igual a `config.firma_secreto`).
+  - **Llave cortada al pegarla:** los builds #40 y #41 se detuvieron. El nuevo diagnóstico (solo en el error; no imprime secretos: largo de cada uno, si traen espacios, tamaño y huella del archivo, estructura, `keytool` de cada JDK del runner y `openssl`) mostró que la contraseña (32) y el alias (18) llegaron bien, pero `CMK_KEYSTORE_B64` traía **exactamente 5,120 caracteres** de unos 5,800: al pegarlo en la página de GitHub se cortó. Ahora la llave puede ir en dos secretos, `CMK_KEYSTORE_B64` + `CMK_KEYSTORE_B64_2`, que el workflow une; y antes de `keytool` se revisa con `openssl asn1parse` que el archivo esté completo, con un error que lo dice tal cual. Probado en local con una llave de prueba RSA 4096 (5,824 caracteres): en dos mitades, con saltos CRLF, completa en una sola, cortada en 5,120 y con las mitades al revés.
   - **Probado** en local con una llave de prueba: 7 casos del paso de preparación (todo bien con el base64 partido en líneas CRLF, falta un secreto, falta la llave, base64 roto, contraseña equivocada, alias equivocado, contraseñas distintas) y 3 de la verificación (misma llave, otra llave, sin llave).
 
 - **10/dic/2026 — Firma estable: verificación en cada build.** Nuevo paso «Verificar la firma del APK» (huella SHA-256 del certificado; con llave estable, falla si el APK no salió firmado con ella). Sección «Firma estable del APK» con los 4 secretos. Pendiente: que el profesor genere la llave y cree los secretos.
