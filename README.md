@@ -175,6 +175,8 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 
 ## Historial de cambios
 
+- **12/dic/2026 — Ciclo escolar (solo Supabase; la app no cambia).** FullStatus tiene ahora el botón «Cerrar ciclo escolar» (`cerrar_ciclo`). Al apretarlo, todo el ciclo pasa al historial (esquema `historico`, que la API no expone), se vacían asistencias, calificaciones y exámenes presentados, y **todos los alumnos quedan inactivos** salvo el grupo de prueba (`config.grupo_prueba`). Un alumno inactivo ve «Matrícula no registrada» al entrar; vuelve a quedar activo solo en cuanto el profesor publica asistencias o calificaciones de un grupo del ciclo nuevo donde aparece, o le asigna un examen. Así la app muestra únicamente el ciclo nuevo. Ver el README de FullStatus, sección «Ciclo escolar».
+
 - **10/dic/2026 (2) — La llave estable ya existe y es obligatoria.**
   - **Llave:** el profesor la generó en su PC (PKCS12, RSA 4096, alias `fullstatus-student`, 10 000 días de validez) con un script de PowerShell que también crea los 4 secretos (con `gh`) o abre la página para crearlos a mano.
   - **Workflow:** «Preparar llave de firma estable» pasa después de instalar Java y ahora **detiene el build** si falta un secreto, si el base64 no es válido (antes de decodificarlo se le quitan espacios y saltos de línea, por si se pegó en varias líneas), si la contraseña y el alias no abren la llave, o si en una llave PKCS12 `CMK_KEY_PASS` no es igual a `CMK_KEYSTORE_PASS`. Antes solo avisaba y seguía con una llave de un solo uso. «Verificar la firma del APK» ya no tiene rama de aviso: o el APK sale con la llave estable o el build falla.
