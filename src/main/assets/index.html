@@ -1322,7 +1322,7 @@ function confirmarExamen(m, ex) {
     var abrir = practica
       ? pruebaYaHecha(ex.id).then(function (hecha) {
           if (hecha === true) throw errorMostrable("Ya hiciste esta prueba de práctica; solo se puede una vez.");
-          info = { restante_seg: 3600, respuestas_parciales: [] };
+          info = { restante_seg: 3000, respuestas_parciales: [] };   // 50 min, igual que los exámenes (15/dic/2026)
           return obtenerPreguntasPrueba(ex.id);
         })
       : iniciarIntento(ex.id).then(function (r) {

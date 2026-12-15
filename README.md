@@ -175,6 +175,10 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 
 ## Historial de cambios
 
+### 2026-12-15 10:10 (México) — Exámenes de 50 minutos
+- Cambio global pedido por el profesor: cada examen dura **50 minutos** (antes 60). En Supabase `duracion_examen()` ahora regresa 50 min (migración `duracion_examen_50_minutos`); los exámenes reales ya toman el tiempo del servidor, así que el cambio aplica en cuanto se abre un examen, con cualquier versión de la app.
+- En esta app solo cambia la **prueba de práctica**, que no pasa por el servidor: su reloj empieza en 50 min.
+
 - **12/dic/2026 — Ciclo escolar (solo Supabase; la app no cambia).** FullStatus tiene ahora el botón «Cerrar ciclo escolar» (`cerrar_ciclo`). Al apretarlo, todo el ciclo pasa al historial (esquema `historico`, que la API no expone), se vacían asistencias, calificaciones y exámenes presentados, y **todos los alumnos quedan inactivos** salvo el grupo de prueba (`config.grupo_prueba`). Un alumno inactivo ve «Matrícula no registrada» al entrar; vuelve a quedar activo solo en cuanto el profesor publica asistencias o calificaciones de un grupo del ciclo nuevo donde aparece, o le asigna un examen. Así la app muestra únicamente el ciclo nuevo. Ver el README de FullStatus, sección «Ciclo escolar».
 
 - **10/dic/2026 (2) — La llave estable ya existe y es obligatoria.**
