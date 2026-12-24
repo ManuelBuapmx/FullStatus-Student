@@ -2,6 +2,8 @@ package com.prismalmesh.checkmyknowledge;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -113,6 +115,17 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         webView = new WebView(this);
+        // Rediseño (24/dic/2026): la barra de estado y la de navegación del color de fondo de la app
+        // (#F2F4F8) con íconos oscuros, para que la app no se vea "cortada" arriba y abajo.
+        int fondo = 0xFFF2F4F8;
+        webView.setBackgroundColor(fondo);
+        getWindow().setStatusBarColor(fondo);
+        int banderas = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getWindow().setNavigationBarColor(fondo);
+            banderas |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(banderas);
         setContentView(webView);
 
         WebSettings ajustes = webView.getSettings();
@@ -220,10 +233,20 @@ public class MainActivity extends Activity {
         if (examenActivo) anularExamen();
     }
 
-    /** Durante el examen el botón Atrás no hace nada; fuera de él se comporta normal. */
+    /**
+     * Durante el examen el botón Atrás no hace nada. Fuera de él (24/dic/2026) primero le pregunta a la página:
+     * window.atras() regresa a la pantalla anterior y devuelve true; si devuelve false (acceso, inicio, resultado)
+     * o la página no responde, se comporta como antes y cierra la app.
+     */
     @Override
     public void onBackPressed() {
-        if (!examenActivo) super.onBackPressed();
+        if (examenActivo) return;
+        if (webView == null) { super.onBackPressed(); return; }
+        webView.evaluateJavascript(
+                "(function(){try{return window.atras?window.atras()===true:false}catch(e){return false}})()",
+                valor -> {
+                    if (!examenActivo && !"true".equals(valor)) MainActivity.super.onBackPressed();
+                });
     }
 
     /**
