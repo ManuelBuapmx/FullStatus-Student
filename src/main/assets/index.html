@@ -254,6 +254,36 @@
   .fecha-fila small { display: block; font-size: 13px; color: var(--gris); }
   .abrir-fechas { margin-top: 8px; }
 
+  /* Clases publicadas por el profesor (29/dic/2026). */
+  .cl-item { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--fondo); text-align: left; }
+  .cl-item:active { background: #E5E8F0; }
+  .cl-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--lapiz-suave); color: var(--lapiz-texto); }
+  .cl-ico svg { width: 22px; height: 22px; }
+  .cl-txt { flex: 1; min-width: 0; }
+  .cl-txt b { display: block; font-size: 16px; font-weight: 700; line-height: 1.3; }
+  .cl-txt span { display: block; font-size: 13px; color: var(--gris); margin-top: 2px; }
+  .cl-flecha { flex: none; color: var(--gris-2); }
+  .cl-cab { margin: 6px 0 4px; }
+  .cl-titulo { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; margin-top: 10px; }
+  .cl-msg { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; }
+  .cl-msg .ico { flex: none; margin-top: 2px; }
+  .cl-msg b { display: block; font-size: 14px; }
+  .cl-msg p { margin-top: 2px; }
+  .cl-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .cl-h .ico { flex: none; color: var(--tinta-2); }
+  .cl-p { font-size: 16px; line-height: 1.5; margin-top: 6px; }
+  .cl-res { margin-top: 10px; }
+  .cl-entrega { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--lapiz-suave); color: var(--lapiz-texto); }
+  .cl-entrega b { font-size: 13px; }
+  .cl-entrega span { font-size: 15px; color: var(--tinta); }
+  .cl-hoja { white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
+  .cl-hoja.corta { max-height: 9.6em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .cl-crit { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linea); font-size: 15px; }
+  .cl-crit:first-of-type { border-top: 0; }
+  .cl-total { border-top: 1.5px solid var(--tinta); }
+  .cl-repaso { padding-left: 22px; }
+  .cl-repaso li { font-size: 15px; line-height: 1.5; margin-top: 8px; }
+
   /* Botón fijo abajo (Exámenes / navegación del examen). */
   .pie-fijo { position: sticky; bottom: 0; z-index: 3; margin: 14px -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
     background: linear-gradient(to top, var(--fondo) 72%, rgba(242, 244, 248, 0)); }
@@ -450,6 +480,11 @@ function consultarAsistencias(matricula) { return rpcAlumno("consultar_asistenci
 // es menor al mínimo (7), en_remedial = true.
 function misCalificaciones(materia) { return rpcAlumno("mis_calificaciones", { p_matricula: alumno.matricula, p_materia: String(materia || "") }); }
 function misExamenes(matricula, materia) { return rpcAlumno("mis_examenes", { p_matricula: String(matricula || ""), p_materia: String(materia || "") }); }
+// PRISMAL MESH (29/dic/2026): clases que el profesor publicó para el alumno en esta materia (desde FullStatus Admin,
+// pestaña «Clases» → «Para alumnos»). mis_clases -> [{ id, unidad, titulo, tipo, publicada_en, contenido: { lograras,
+// resumen, mensaje, actividad: { instrucciones, entregable } | null, hojas: [{ titulo, contenido }], cotejo: [{ criterio,
+// puntos }], repaso: [texto] } }]. El servidor solo manda lo publicado para el grupo del alumno (nunca el guion del profe).
+function misClases(materia) { return rpcAlumno("mis_clases", { p_matricula: alumno.matricula, p_materia: String(materia || "") }); }
 
 // ---- Examen: llamadas FIRMADAS al servidor ----
 // iniciar_intento, obtener_preguntas, guardar_progreso y calificar_examen exigen una firma
@@ -716,6 +751,11 @@ function pantalla(card, atras) {
 // ---- Íconos (Lucide, licencia ISC: https://lucide.dev) ----
 var ICONOS = {
   "chevron-left": '<path d="m15 18-6-6 6-6" />',
+  "presentation": '<path d="M2 3h20" /><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" /><path d="m7 21 5-5 5 5" />',
+  "target": '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />',
+  "file-text": '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="M10 9H8" /><path d="M16 13H8" /><path d="M16 17H8" />',
+  "circle-help": '<circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />',
+  "megaphone": '<path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />',
   "chevron-right": '<path d="m9 18 6-6-6-6" />',
   "eye": '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /><circle cx="12" cy="12" r="3" />',
   "eye-off": '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /><path d="m2 2 20 20" />',
@@ -1221,7 +1261,7 @@ function pantallaInicio() {
 // Pantalla 3: una materia. Una pestaña por UNIDAD (abre la de hoy) con su calificación y sus asistencias; abajo,
 // fijo, el botón "Exámenes" (amarillo si hay uno para presentar). Se piden los datos cada vez que se abre, así
 // siempre reflejan lo último que subió el profesor desde FullStatus.
-function pantallaMateria(m) {
+function pantallaMateria(m, preferida) {
   var c = el("div");
   c.appendChild(barra(bonito(m.nombre), pantallaInicio));
   var zona = el("div");
@@ -1249,10 +1289,12 @@ function pantallaMateria(m) {
   // (o aún no hay), la pantalla sigue funcionando solo con las asistencias.
   Promise.all([
     consultarAsistencias(alumno.matricula),
-    misCalificaciones(m.nombre).catch(function () { return []; })
+    misCalificaciones(m.nombre).catch(function () { return []; }),
+    misClases(m.nombre).catch(function () { return []; })   // si el servidor aún no tiene clases, la pantalla sigue igual
   ]).then(function (res) {
     var a = asistenciaDeMateria(res[0], m.nombre);
     var cals = res[1] || [];
+    var clases = Array.isArray(res[2]) ? res[2] : [];
     zona.innerHTML = "";
     if (!a && !cals.length) {
       // Caso normal: el profesor todavía no ha subido asistencias ni calificaciones de este alumno en esta materia.
@@ -1273,7 +1315,10 @@ function pantallaMateria(m) {
       zona.appendChild(estadoVacio("calendar-days", "Aún sin unidades", "Tu profesor todavía no registra las fechas de las unidades."));
       return;
     }
-    unidades.forEach(function (u) {
+    unidades.forEach(function (u, k) {
+      // Clases publicadas de esta unidad: por el número de su nombre («Unidad 2») o, si no trae número, por su lugar.
+      var d = /(\d+)/.exec(String(u.nombre || "")), num = d ? Number(d[1]) : k + 1;
+      u.clases = clases.filter(function (cl) { return Number(cl.unidad) === num; });
       u.cal = null;
       cals.forEach(function (cl) { if (clave(cl.unidad) === clave(u.nombre)) u.cal = cl; });
       u.detalle = !u.conFechas ? [] : ((a && a.detalle) || []).filter(function (d) {
@@ -1286,6 +1331,7 @@ function pantallaMateria(m) {
     for (i = 0; i < unidades.length; i++) if (unidades[i].conFechas && hoy >= unidades[i].desde && hoy <= unidades[i].hasta) elegida = i;
     if (elegida < 0) for (i = 0; i < unidades.length; i++) if (unidades[i].cal || unidades[i].detalle.length) elegida = i;
     if (elegida < 0) elegida = 0;
+    if (typeof preferida === "number" && preferida >= 0 && preferida < unidades.length) elegida = preferida;   // al regresar de una clase
 
     var cuerpo = el("div");
     function mostrar(k) {
@@ -1297,8 +1343,9 @@ function pantallaMateria(m) {
       cuerpo.innerHTML = "";
       var u = unidades[k];
       if (u.cal) cuerpo.appendChild(tarjetaCalificacion(u.cal));
+      if (u.clases && u.clases.length) cuerpo.appendChild(tarjetaClases(m, u.clases, k));
       if (u.conFechas) cuerpo.appendChild(tarjetaAsistencia(u));
-      if (!u.cal && !u.conFechas) cuerpo.appendChild(estadoVacio("calendar-days", "Sin datos todavía", ""));
+      if (!u.cal && !u.conFechas && !(u.clases && u.clases.length)) cuerpo.appendChild(estadoVacio("calendar-days", "Sin datos todavía", ""));
     }
     var tabs = null;
     if (unidades.length > 1) {
@@ -1324,6 +1371,121 @@ function pantallaMateria(m) {
     r.onclick = function () { pantallaMateria(m); };
     zona.appendChild(estadoVacio("wifi-off", "Sin conexión", "No se pudieron cargar tus datos.", r));
   });
+}
+
+// ---- Clases publicadas por el profesor (29/dic/2026) ----
+// En la unidad: una tarjeta con las clases (la más nueva arriba). Cada renglón abre la clase.
+function duracionCorta(min) {
+  min = Number(min) || 0;
+  if (!min) return "";
+  var h = Math.floor(min / 60), r = min % 60;
+  return h ? h + " h" + (r ? " " + r + " min" : "") : r + " min";
+}
+function tarjetaClases(m, clases, k) {
+  var caja = el("section", "", "panel");
+  var cab = el("div", "", "cab-panel");
+  cab.appendChild(el("h2", "Clases"));
+  cab.appendChild(el("span", clases.length === 1 ? "1 clase" : clases.length + " clases"));
+  caja.appendChild(cab);
+  clases.slice().reverse().forEach(function (cl) {
+    var c = cl.contenido || {};
+    var b = el("button", "", "cl-item");
+    b.type = "button";
+    b.appendChild(icono("presentation", "cl-ico"));
+    var txt = el("div", "", "cl-txt");
+    txt.appendChild(el("b", cl.titulo || c.titulo || "Clase"));
+    var sub = [(cl.tipo || c.tipo) === "practica" ? "Práctica" : "Teoría"];
+    if (duracionCorta(c.duracion_min)) sub.push(duracionCorta(c.duracion_min));
+    if (c.actividad && c.actividad.entregable) sub.push("con entrega");
+    txt.appendChild(el("span", sub.join(" · ")));
+    b.appendChild(txt);
+    b.appendChild(icono("chevron-right", "cl-flecha"));
+    b.onclick = function () { pantallaClase(m, cl, k); };
+    caja.appendChild(b);
+  });
+  return caja;
+}
+// La clase: lo que vas a lograr, el mensaje del profe, la actividad y la entrega, las hojas de trabajo, cómo te van a
+// evaluar y preguntas para repasar. Solo lo que el profesor marcó al publicarla.
+function pantallaClase(m, cl, k) {
+  var c = cl.contenido || {};
+  function volver() { pantallaMateria(m, k); }
+  var p = el("div");
+  p.appendChild(barra("Clase", volver, bonito(m.nombre)));
+  var cab = el("div", "", "cl-cab");
+  cab.appendChild(el("span", "Unidad " + (cl.unidad || c.unidad || "") + " · " + (((cl.tipo || c.tipo) === "practica") ? "Práctica" : "Teoría"), "chip"));
+  cab.appendChild(el("h2", cl.titulo || c.titulo || "Clase", "cl-titulo"));
+  p.appendChild(cab);
+  if (c.mensaje) {
+    var msg = el("div", "", "mensaje nota cl-msg");
+    msg.appendChild(icono("megaphone"));
+    var mt = el("div");
+    mt.appendChild(el("b", "Mensaje de tu profe"));
+    mt.appendChild(el("p", c.mensaje));
+    msg.appendChild(mt);
+    p.appendChild(msg);
+  }
+  function seccion(ico, titulo) {
+    var s = el("section", "", "panel cl-sec");
+    var h = el("h2", "", "cl-h");
+    h.appendChild(icono(ico));
+    h.appendChild(el("span", titulo));
+    s.appendChild(h);
+    p.appendChild(s);
+    return s;
+  }
+  function parrafos(caja, texto) {
+    String(texto || "").split(/\n{2,}/).forEach(function (t) { if (t.trim()) caja.appendChild(el("p", t.trim(), "cl-p")); });
+  }
+  if (c.lograras || c.resumen) {
+    var s1 = seccion("target", "Lo que vas a lograr");
+    if (c.lograras) parrafos(s1, c.lograras);
+    if (c.resumen) s1.appendChild(el("p", c.resumen, "letra-chica cl-res"));
+  }
+  if (c.actividad && (c.actividad.instrucciones || c.actividad.entregable)) {
+    var s2 = seccion("list-checks", "Actividad");
+    parrafos(s2, c.actividad.instrucciones);
+    if (c.actividad.entregable) {
+      var ent = el("div", "", "cl-entrega");
+      ent.appendChild(el("b", "Entregas"));
+      ent.appendChild(el("span", c.actividad.entregable));
+      s2.appendChild(ent);
+    }
+  }
+  (c.hojas || []).forEach(function (hj) {
+    var s3 = seccion("file-text", hj.titulo || "Hoja de trabajo");
+    var txt = el("div", hj.contenido || "", "cl-hoja");
+    var larga = String(hj.contenido || "").length > 420;
+    if (larga) txt.classList.add("corta");
+    s3.appendChild(txt);
+    if (larga) {
+      var bv = boton("Ver toda la hoja", "btn-texto", "chevron-right");
+      bv.onclick = function () { var abierta = txt.classList.toggle("corta") === false; etiqueta(bv, abierta ? "Ver menos" : "Ver toda la hoja"); };
+      s3.appendChild(bv);
+    }
+  });
+  if (c.cotejo && c.cotejo.length) {
+    var s4 = seccion("star", "Cómo te van a evaluar");
+    var total = 0;
+    c.cotejo.forEach(function (x) {
+      total += Number(x.puntos) || 0;
+      var f = el("div", "", "cl-crit");
+      f.appendChild(el("span", x.criterio));
+      f.appendChild(el("span", (Number(x.puntos) || 0) + " pts", "pill gris"));
+      s4.appendChild(f);
+    });
+    var tf = el("div", "", "cl-crit cl-total");
+    tf.appendChild(el("b", "Total"));
+    tf.appendChild(el("b", total + " pts"));
+    s4.appendChild(tf);
+  }
+  if (c.repaso && c.repaso.length) {
+    var s5 = seccion("circle-help", "Para repasar");
+    var ol = el("ol", "", "cl-repaso");
+    c.repaso.forEach(function (q) { ol.appendChild(el("li", q)); });
+    s5.appendChild(ol);
+  }
+  pantalla(p, volver);
 }
 
 // ---- Asistencias ----

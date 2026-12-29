@@ -60,6 +60,16 @@ Pensada para universitarios en un celular y con prisa: **poco texto, números gr
 - **Barras del sistema:** la barra de estado y la de navegación son del color del fondo con íconos oscuros (`MainActivity.onCreate`).
 - Para revisar cómo se ve: un simulador con Playwright que reemplaza `fetch` y `window.Android` con datos de prueba y toma capturas a 390 px (así se hizo el rediseño).
 
+## Clases que publica el profesor (desde el 29/dic/2026)
+
+En cada materia, dentro de la pestaña de la unidad, aparece la tarjeta **«Clases»** (entre la calificación y la asistencia) con las clases que el profesor publicó desde FullStatus Admin (**Clases → «Para alumnos»**). Cada renglón dice si es teoría o práctica, cuánto dura y si tiene entrega. Al tocarla se abre la clase:
+
+- **Mensaje de tu profe** (si dejó uno), **Lo que vas a lograr** (con de qué trata), **Actividad** con **Entregas**, las **hojas de trabajo** (las largas se recortan con «Ver toda la hoja»), **Cómo te van a evaluar** (criterios con sus puntos y el total) y **Para repasar**.
+- Solo llega lo que el profesor marcó al publicar: nunca su guion, la explicación, las soluciones, las respuestas ni sus consejos. Las respuestas de las hojas se quitan en el Admin antes de publicar.
+- Lectura: RPC **`mis_clases(p_matricula, p_materia, p_token)`** (misma sesión que `mis_calificaciones`). El servidor solo manda las clases publicadas para la materia y el grupo del alumno (por su asistencia o calificaciones en esa materia; el grupo de prueba ve todas). Si el servidor aún no tiene la RPC, la materia funciona igual sin la tarjeta.
+- La clase va a la unidad por el número de su nombre («Unidad 2»); si la unidad no trae número, por su lugar. Atrás regresa a la misma unidad.
+- Al cerrar el cuatrimestre en el Admin, las clases publicadas dejan de verse.
+
 ## Cómo ve el examen el alumno (`index.html`)
 
 - **Una sección por pantalla, con todas sus preguntas juntas.** Las preguntas se agrupan por el texto de `preguntas.seccion`: cada vez que cambia respecto a la pregunta anterior (en orden) empieza una sección nueva (en pantalla, «Parte N de M»). Las preguntas seguidas sin sección forman un solo grupo sin título. Botones fijos abajo: **‹** (parte anterior) y **Siguiente**; el alumno puede volver a corregir respuestas. Arriba, junto al reloj, una **barra amarilla** muestra cuántas preguntas lleva contestadas.
@@ -187,6 +197,12 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 **La llave es obligatoria.** El paso «Preparar llave de firma estable» detiene el build si falta cualquiera de los 4 secretos, si el base64 no es válido o si la contraseña y el alias no abren la llave. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si el APK no salió firmado con ella. Así ya no puede llegar a los artifacts un APK con llave de un solo uso. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
 
 ## Historial de cambios
+
+### 2026-12-29 13:30 (México) — Clases publicadas por el profesor en cada unidad
+- **Pedido:** «¿qué verá el alumno en su aplicación?» → versión de cada clase para el alumno, que el profesor publica desde el Admin.
+- **`index.html`:** `misClases()` (RPC `mis_clases`), `tarjetaClases()` en la pestaña de la unidad, `pantallaClase()` (mensaje, lo que vas a lograr, actividad y entrega, hojas, cómo te van a evaluar, para repasar), `pantallaMateria(m, preferida)` para regresar a la misma unidad, íconos Lucide nuevos (`presentation`, `target`, `file-text`, `circle-help`, `megaphone`) y estilos `.cl-*`.
+- **Supabase:** columnas `alumno`, `alumno_grupos`, `alumno_materias`, `alumno_publicada_en` en `clases_ia`, RPC `mis_clases` y paso «1c» en `cerrar_ciclo` (migración `clases_version_alumno`).
+- **Probado:** en el simulador (390 px): llamada con matrícula, materia y token; clases en su unidad (y no en la 3); tarjeta antes de la asistencia; pantalla de la clase con sus 5 partes, mensaje, entrega y total de 100 pts; hoja larga que se abre; Atrás a la misma unidad; servidor sin la RPC y materia sin clases; y el simulador completo anterior, sin errores de JavaScript. En Supabase con transacción revertida: el alumno de 5A la ve si es para todos o para 5A, no si es solo para 5B ni en otra materia ni ya despublicada; el grupo de prueba la ve; el guion nunca sale.
 
 ### 2026-12-24 15:30 (México) — Rediseño completo de la app del alumno
 - **Pedido del profesor:** «un rediseño de la app de estudiantes tomando en cuenta su edad y que sea intuitiva y amigable y cero saturada de textos».
