@@ -198,6 +198,10 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 
 ## Historial de cambios
 
+### 2026-12-29 22:10 (México) — Materias archivadas (solo servidor)
+- **Pedido:** «Pedagogía eliminada, las otras archivadas».
+- **Supabase:** `materia_unidades` tiene la columna nueva `archivada_en`. Pedagogía (era la materia del grupo de prueba 12F) se borró de la lista; Inglés I, VI, IX y Ética Profesional quedaron archivadas. `_mis_materias_impl` ya no le ofrece las archivadas al grupo de prueba: la cuenta 123456 ve solo CONTROLADORES LÓGICOS DE PROGRAMACIÓN y CÁLCULO DIFERENCIAL. Los alumnos reales siguen viendo las materias de sus propios registros, y los exámenes viejos conservan su número de unidades. La app no cambió: solo se corrigió el comentario de `index.html` que listaba las materias.
+
 ### 2026-12-29 13:30 (México) — Clases publicadas por el profesor en cada unidad
 - **Pedido:** «¿qué verá el alumno en su aplicación?» → versión de cada clase para el alumno, que el profesor publica desde el Admin.
 - **`index.html`:** `misClases()` (RPC `mis_clases`), `tarjetaClases()` en la pestaña de la unidad, `pantallaClase()` (mensaje, lo que vas a lograr, actividad y entrega, hojas, cómo te van a evaluar, para repasar), `pantallaMateria(m, preferida)` para regresar a la misma unidad, íconos Lucide nuevos (`presentation`, `target`, `file-text`, `circle-help`, `megaphone`) y estilos `.cl-*`.
