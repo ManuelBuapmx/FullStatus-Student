@@ -60,6 +60,15 @@ Pensada para universitarios en un celular y con prisa: **poco texto, números gr
 - **Barras del sistema:** la barra de estado y la de navegación son del color del fondo con íconos oscuros (`MainActivity.onCreate`).
 - Para revisar cómo se ve: un simulador con Playwright que reemplaza `fetch` y `window.Android` con datos de prueba y toma capturas a 390 px (así se hizo el rediseño).
 
+## Horario de mis materias (desde el 29/dic/2026)
+
+El profesor carga su horario en FullStatus Admin (Grupos → «Mi horario») y la app lo pide con la RPC `mi_horario(p_matricula, p_materia | null, p_token)`: solo las clases de las materias del alumno **con su grupo** (su grupo de registro y los de sus asistencias o calificaciones; el grupo de prueba ve todas). Devuelve `[{ materia, grupo, dia (1 = lunes … 7 = domingo), inicio, fin, aula }]`.
+
+- **Inicio:** en cada materia, la próxima clase: «Ahora, hasta las 9:00», «Hoy 7:00», «Mañana 7:00» o «Viernes 11:00» (amarilla si es hoy). Una sola llamada para todas las materias.
+- **Materia:** arriba de las unidades, la tarjeta «Horario»: un renglón por clase (día, hora y aula), el día de hoy marcado, las horas a la semana y «Próxima clase». Se ve aunque todavía no haya asistencias ni calificaciones.
+- **Clases publicadas:** si la clase tiene fecha (Clases del Admin con el horario), la lista dice «Clase 2 · mié 6 ene» y la pantalla de la clase muestra la fecha (`mis_clases` manda `fecha` y `sesion`).
+- Si el servidor no tiene la función o el profesor no ha cargado horario, la app se ve igual que antes.
+
 ## Clases que publica el profesor (desde el 29/dic/2026)
 
 En cada materia, dentro de la pestaña de la unidad, aparece la tarjeta **«Clases»** (entre la calificación y la asistencia) con las clases que el profesor publicó desde FullStatus Admin (**Clases → «Para alumnos»**). Cada renglón dice si es teoría o práctica, cuánto dura y si tiene entrega. Al tocarla se abre la clase:
@@ -197,6 +206,11 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 **La llave es obligatoria.** El paso «Preparar llave de firma estable» detiene el build si falta cualquiera de los 4 secretos, si el base64 no es válido o si la contraseña y el alias no abren la llave. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si el APK no salió firmado con ella. Así ya no puede llegar a los artifacts un APK con llave de un solo uso. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
 
 ## Historial de cambios
+
+### 2026-12-30 01:30 (México) — Horario de mis materias
+- **Pedido del profesor:** que se vean los horarios de cada materia; el alumno ve solo sus materias.
+- **App:** `miHorario()`, `tarjetaHorario()`, `proximaClase()`, chip de próxima clase en el inicio, fecha en la lista y en la pantalla de cada clase, estilos `.hor-*`. Ver «Horario de mis materias».
+- **Pruebas (simulador, 390 px, reloj fijo):** 12 OK sin errores de JavaScript: llamada con token, «Ahora, hasta las 9:00» en el inicio, Cálculo sin chip, tarjeta antes de las unidades, 3 clases y 5 h, miércoles marcado, próxima clase ahora y después de clase (viernes 11:00), fecha de la clase publicada, sin la función en el servidor y alumno sin registros. Los simuladores anteriores (clases y el completo) siguen bien.
 
 ### 2026-12-29 22:10 (México) — Materias archivadas (solo servidor)
 - **Pedido:** «Pedagogía eliminada, las otras archivadas».

@@ -255,6 +255,17 @@
   .fecha-fila small { display: block; font-size: 13px; color: var(--gris); }
   .abrir-fechas { margin-top: 8px; }
 
+  /* Horario del profesor (29/dic/2026). */
+  .hor-panel { margin-top: 4px; }
+  .hor-fila { display: grid; grid-template-columns: 96px 92px 1fr; align-items: baseline; gap: 8px; padding: 9px 10px; margin: 6px -10px 0; border-radius: 12px; font-size: 15px; }
+  .hor-fila.hoy { background: var(--lapiz-suave); }
+  .hor-dia { font-weight: 700; }
+  .hor-hora { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .hor-aula { color: var(--gris); font-size: 14px; overflow-wrap: anywhere; }
+  .hor-prox { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1.5px dashed var(--linea); font-size: 14px; font-weight: 600; color: var(--tinta-2); }
+  .hor-prox .ico { width: 18px; height: 18px; flex: none; }
+  .chip.hor-chip.hoy { background: var(--lapiz-suave); color: var(--lapiz-texto); }
+
   /* Clases publicadas por el profesor (29/dic/2026). */
   .cl-item { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--fondo); text-align: left; }
   .cl-item:active { background: #E5E8F0; }
@@ -486,6 +497,10 @@ function misExamenes(matricula, materia) { return rpcAlumno("mis_examenes", { p_
 // resumen, mensaje, actividad: { instrucciones, entregable } | null, hojas: [{ titulo, contenido }], cotejo: [{ criterio,
 // puntos }], repaso: [texto] } }]. El servidor solo manda lo publicado para el grupo del alumno (nunca el guion del profe).
 function misClases(materia) { return rpcAlumno("mis_clases", { p_matricula: alumno.matricula, p_materia: String(materia || "") }); }
+// PRISMAL MESH (29/dic/2026): HORARIO. El profesor carga su horario en FullStatus Admin (Grupos → «Mi horario») y aquí el
+// alumno ve solo las clases de SUS materias con su grupo. mi_horario(p_matricula, p_materia | null) ->
+// [{ materia, grupo, dia (1 = lunes … 7 = domingo), inicio "HH:MM", fin "HH:MM", aula }]. Con p_materia null, las de todas.
+function miHorario(materia) { return rpcAlumno("mi_horario", { p_matricula: alumno.matricula, p_materia: materia == null ? null : String(materia) }); }
 
 // ---- Examen: llamadas FIRMADAS al servidor ----
 // iniciar_intento, obtener_preguntas, guardar_progreso y calificar_examen exigen una firma
@@ -1227,6 +1242,7 @@ function pantallaInicio() {
       zona.appendChild(estadoVacio("book-open-check", "Aún no tienes materias", "Aparecen cuando tu profesor pase lista."));
       return;
     }
+    var metas = {};
     ordenarMaterias(filas).forEach(function (m) {
       var b = el("button", "", "materia");
       b.type = "button";
@@ -1237,6 +1253,7 @@ function pantallaInicio() {
       var det = ((a && a.detalle) || []).slice().sort(function (x, y) { return String(x.fecha) < String(y.fecha) ? -1 : 1; });
       if (det.length) meta.appendChild(puntosDeClases(det.slice(-12)));
       cuerpo.appendChild(meta);
+      metas[clave(m.nombre)] = meta;
       b.appendChild(cuerpo);
       b.appendChild(icono("chevron-right", "ch"));
       b.onclick = function () { pantallaMateria(m); };
@@ -1251,6 +1268,19 @@ function pantallaInicio() {
         meta.appendChild(chip);
       }).catch(function () { /* sin etiqueta */ });
     });
+    // Próxima clase de cada materia, con el horario del profe (una sola llamada; si falla, no pasa nada).
+    miHorario(null).then(function (ses) {
+      var por = {};
+      (ses || []).forEach(function (s) { (por[clave(s.materia)] = por[clave(s.materia)] || []).push(s); });
+      Object.keys(por).forEach(function (k) {
+        var meta = metas[k], p = proximaClase(por[k]);
+        if (!meta || !p) return;
+        var chip = el("span", "", "chip hor-chip" + (p.ahora || p.dias === 0 ? " hoy" : ""));
+        chip.appendChild(icono("clock"));
+        chip.appendChild(el("span", textoProxima(p)));
+        meta.insertBefore(chip, meta.firstChild);
+      });
+    }).catch(function () { /* sin horario */ });
   }).catch(function () {
     zona.innerHTML = "";
     var r = boton("Reintentar", "btn claro", "refresh-cw");
@@ -1291,12 +1321,15 @@ function pantallaMateria(m, preferida) {
   Promise.all([
     consultarAsistencias(alumno.matricula),
     misCalificaciones(m.nombre).catch(function () { return []; }),
-    misClases(m.nombre).catch(function () { return []; })   // si el servidor aún no tiene clases, la pantalla sigue igual
+    misClases(m.nombre).catch(function () { return []; }),   // si el servidor aún no tiene clases, la pantalla sigue igual
+    miHorario(m.nombre).catch(function () { return []; })    // sin horario cargado, tampoco cambia nada
   ]).then(function (res) {
     var a = asistenciaDeMateria(res[0], m.nombre);
     var cals = res[1] || [];
     var clases = Array.isArray(res[2]) ? res[2] : [];
+    var horario = Array.isArray(res[3]) ? res[3] : [];
     zona.innerHTML = "";
+    if (horario.length) zona.appendChild(tarjetaHorario(horario));
     if (!a && !cals.length) {
       // Caso normal: el profesor todavía no ha subido asistencias ni calificaciones de este alumno en esta materia.
       zona.appendChild(estadoVacio("calendar-days", "Todavía no hay registros", "Aparecen cuando tu profesor pase lista."));
@@ -1382,6 +1415,62 @@ function duracionCorta(min) {
   var h = Math.floor(min / 60), r = min % 60;
   return h ? h + " h" + (r ? " " + r + " min" : "") : r + " min";
 }
+// ---- Horario (29/dic/2026) ----
+var DIAS_H = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+var DIAS_HC = ["", "lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+var MESES_C = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function minH(t) { var p = String(t || "").split(":"); return Number(p[0]) * 60 + Number(p[1] || 0); }
+function horaH(t) { var p = String(t || "").split(":"); return Number(p[0]) + ":" + (p[1] || "00"); }
+// "lun 4 ene" de "2027-01-04" (sin zona horaria: la fecha es de calendario).
+function fechaCortaH(iso) {
+  var p = String(iso || "").slice(0, 10).split("-");
+  if (p.length < 3) return "";
+  var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+  return DIAS_HC[((d.getUTCDay() + 6) % 7) + 1] + " " + Number(p[2]) + " " + MESES_C[Number(p[1]) - 1];
+}
+// La próxima clase: la de hoy si todavía no termina; si no, la del siguiente día que tenga.
+function proximaClase(ses, ahora) {
+  ahora = ahora || new Date();
+  var hoy = ((ahora.getDay() + 6) % 7) + 1, m = ahora.getHours() * 60 + ahora.getMinutes();
+  for (var k = 0; k < 7; k++) {
+    var d = ((hoy - 1 + k) % 7) + 1;
+    var l = ses.filter(function (s) { return Number(s.dia) === d && (k > 0 || minH(s.fin) > m); }).sort(function (a, b) { return minH(a.inicio) - minH(b.inicio); });
+    if (l.length) return { s: l[0], dias: k, ahora: k === 0 && minH(l[0].inicio) <= m };
+  }
+  return null;
+}
+function textoProxima(p) {
+  if (!p) return "";
+  var h = horaH(p.s.inicio);
+  if (p.ahora) return "Ahora, hasta las " + horaH(p.s.fin);
+  if (p.dias === 0) return "Hoy " + h;
+  if (p.dias === 1) return "Mañana " + h;
+  return DIAS_H[p.s.dia] + " " + h;
+}
+function tarjetaHorario(ses) {
+  var caja = el("section", "", "panel hor-panel");
+  var cab = el("div", "", "cab-panel");
+  cab.appendChild(el("h2", "Horario"));
+  var total = ses.reduce(function (t, s) { return t + minH(s.fin) - minH(s.inicio); }, 0);
+  cab.appendChild(el("span", duracionCorta(total) + " a la semana"));
+  caja.appendChild(cab);
+  var hoy = ((new Date().getDay() + 6) % 7) + 1;
+  ses.slice().sort(function (a, b) { return a.dia - b.dia || minH(a.inicio) - minH(b.inicio); }).forEach(function (s) {
+    var f = el("div", "", "hor-fila" + (Number(s.dia) === hoy ? " hoy" : ""));
+    f.appendChild(el("b", DIAS_H[s.dia] || "", "hor-dia"));
+    f.appendChild(el("span", horaH(s.inicio) + "–" + horaH(s.fin), "hor-hora"));
+    f.appendChild(el("span", s.aula || "", "hor-aula"));
+    caja.appendChild(f);
+  });
+  var p = proximaClase(ses);
+  if (p) {
+    var pie = el("div", "", "hor-prox");
+    pie.appendChild(icono("clock"));
+    pie.appendChild(el("span", "Próxima clase: " + textoProxima(p).replace(/^Hoy/, "hoy").replace(/^Mañana/, "mañana").replace(/^Ahora/, "ahora") + (p.s.aula ? " · " + p.s.aula : "")));
+    caja.appendChild(pie);
+  }
+  return caja;
+}
 function tarjetaClases(m, clases, k) {
   var caja = el("section", "", "panel");
   var cab = el("div", "", "cab-panel");
@@ -1396,6 +1485,7 @@ function tarjetaClases(m, clases, k) {
     var txt = el("div", "", "cl-txt");
     txt.appendChild(el("b", cl.titulo || c.titulo || "Clase"));
     var sub = [(cl.tipo || c.tipo) === "practica" ? "Práctica" : "Teoría"];
+    if (cl.fecha) sub.unshift((cl.sesion ? "Clase " + cl.sesion + " · " : "") + fechaCortaH(cl.fecha));
     if (duracionCorta(c.duracion_min)) sub.push(duracionCorta(c.duracion_min));
     if (c.actividad && c.actividad.entregable) sub.push("con entrega");
     txt.appendChild(el("span", sub.join(" · ")));
@@ -1414,7 +1504,7 @@ function pantallaClase(m, cl, k) {
   var p = el("div");
   p.appendChild(barra("Clase", volver, bonito(m.nombre)));
   var cab = el("div", "", "cl-cab");
-  cab.appendChild(el("span", "Unidad " + (cl.unidad || c.unidad || "") + " · " + (((cl.tipo || c.tipo) === "practica") ? "Práctica" : "Teoría"), "chip"));
+  cab.appendChild(el("span", "Unidad " + (cl.unidad || c.unidad || "") + " · " + (((cl.tipo || c.tipo) === "practica") ? "Práctica" : "Teoría") + (cl.fecha ? " · " + fechaCortaH(cl.fecha) : ""), "chip"));
   cab.appendChild(el("h2", cl.titulo || c.titulo || "Clase", "cl-titulo"));
   p.appendChild(cab);
   if (c.mensaje) {
