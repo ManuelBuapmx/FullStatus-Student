@@ -62,7 +62,7 @@ Pensada para universitarios en un celular y con prisa: **poco texto, números gr
 
 ## Horario de mis materias (desde el 29/dic/2026)
 
-El profesor carga su horario en FullStatus Admin (Grupos → «Mi horario») y la app lo pide con la RPC `mi_horario(p_matricula, p_materia | null, p_token)`: solo las clases de las materias del alumno **con su grupo** (su grupo de registro y los de sus asistencias o calificaciones; el grupo de prueba ve todas). Devuelve `[{ materia, grupo, dia (1 = lunes … 7 = domingo), inicio, fin, aula }]`.
+El profesor carga su horario en FullStatus Admin (Grupos → «Mi horario») y la app lo pide con la RPC `mi_horario(p_matricula, p_materia | null, p_token)`: solo las clases de las materias del alumno **con su grupo** (su grupo de registro y los de sus asistencias o calificaciones; el grupo de prueba ve todas). Devuelve `[{ materia, grupo, dia (1 = lunes … 7 = domingo), inicio, fin, aula }]`. Solo manda clases (`tipo = 'clase'`): las actividades complementarias que el profesor agregue a su semana (Estadías, Proyectos, Asesorías, Tutorías) nunca llegan a la app del alumno (desde el 30/dic/2026, migración `horario_actividades_complementarias`).
 
 - **Inicio:** en cada materia, la próxima clase: «Ahora, hasta las 9:00», «Hoy 7:00», «Mañana 7:00» o «Viernes 11:00» (amarilla si es hoy). Una sola llamada para todas las materias.
 - **Materia:** arriba de las unidades, la tarjeta «Horario»: un renglón por clase (día, hora y aula), el día de hoy marcado, las horas a la semana y «Próxima clase». Se ve aunque todavía no haya asistencias ni calificaciones.
