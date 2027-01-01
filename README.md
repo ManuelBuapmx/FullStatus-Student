@@ -78,6 +78,8 @@ En cada materia, dentro de la pestaña de la unidad, aparece la tarjeta **«Clas
 - Lectura: RPC **`mis_clases(p_matricula, p_materia, p_token)`** (misma sesión que `mis_calificaciones`). El servidor solo manda las clases publicadas para la materia y el grupo del alumno (por su asistencia o calificaciones en esa materia; el grupo de prueba ve todas). Si el servidor aún no tiene la RPC, la materia funciona igual sin la tarjeta.
 - La clase va a la unidad por el número de su nombre («Unidad 2»); si la unidad no trae número, por su lugar. Atrás regresa a la misma unidad.
 - Al cerrar el cuatrimestre en el Admin, las clases publicadas dejan de verse.
+- **Material visual (31/dic/2026):** si el profesor le agregó a la clase el material que le dio Gemini (Admin: Clases → «Material visual»), sale después de «Lo que vas a lograr», un panel por bloque: **comparador** con dos pestañas y tabla rápida, **glosario** con filtro por categoría, **diagrama** que se toca por partes (cada parte se marca y se explica) y **bornes del equipo** con puntos numerados sobre la foto real (detalle y «Precaución»; sin foto, la lista de puntos). En la lista de clases el renglón dice «material visual». Llega dentro de `contenido.visual` de `mis_clases`.
+- El material lo dibuja el bloque **`VISUAL-CLASE`** de `index.html`: es una copia exacta de `visual-clase.js` de FullStatus (Admin). No se edita aquí: se cambia allá y se vuelve a copiar entre las marcas. Por seguridad vuelve a revisar y limpiar todo antes de mostrarlo: el SVG se reconstruye con una lista cerrada de etiquetas y atributos (sin scripts, eventos, estilos, imágenes ni enlaces de fuera), todo el texto va con `textContent` y las fotos solo se aceptan con `https://`. Si el material viene dañado, la clase se ve sin él.
 
 ## Cómo ve el examen el alumno (`index.html`)
 
@@ -206,6 +208,11 @@ La llave se generó el 10/dic/2026 en la PC del profesor (nunca en el repo) con 
 **La llave es obligatoria.** El paso «Preparar llave de firma estable» detiene el build si falta cualquiera de los 4 secretos, si el base64 no es válido o si la contraseña y el alias no abren la llave. El paso «Verificar la firma del APK» imprime la huella SHA-256 del certificado y detiene el build si el APK no salió firmado con ella. Así ya no puede llegar a los artifacts un APK con llave de un solo uso. El primer APK con la llave estable **sí pide desinstalar** la versión anterior (las anteriores se firmaban con llaves de un solo uso); de ahí en adelante, ya no.
 
 ## Historial de cambios
+
+### 2026-12-31 23:55 (México) — Material visual dentro de la clase
+
+- **`index.html`:** bloque `VISUAL-CLASE` (estilos `.vis-*` y el script `FullStatusVisual`, copia de `visual-clase.js` de FullStatus); `pantallaClase()` dibuja `contenido.visual` después de «Lo que vas a lograr» y `tarjetaClases()` agrega «material visual» al renglón.
+- **Pruebas:** `alumno_test.js`: lista, los 4 paneles, pestañas, filtro, tocar el diagrama, foto con puntos, lista sin foto, material con código metido (no corre nada ni queda HTML) y material inválido (la clase se ve normal). `clases_sim.js` y `horario_sim.js`: todo bien.
 
 ### 2026-12-30 01:30 (México) — Horario de mis materias
 - **Pedido del profesor:** que se vean los horarios de cada materia; el alumno ve solo sus materias.
